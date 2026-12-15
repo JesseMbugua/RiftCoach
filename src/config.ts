@@ -1,0 +1,31 @@
+import "dotenv/config";
+
+const apiKey = process.env.RIOT_API_KEY;
+const region = process.env.RIOT_REGION ?? "europe";
+const rawAccounts = process.env.RIOT_ACCOUNTS;
+
+if (!apiKey) {
+    throw new Error("RIOT_API_KEY is missing");
+}
+
+if (!rawAccounts) {
+    throw new Error("RIOT_ACCOUNTS is missing");
+}
+
+const accounts = rawAccounts.split(",").map((account) => {
+    const [gameName, tagLine, ...extra] = account.trim().split("#");
+    const trimmedName = gameName?.trim();
+    const trimmedTag = tagLine?.trim();
+
+    if (!trimmedName || !trimmedTag || extra.length > 0) {
+        throw new Error(`Invalid Riot ID: ${account}`);
+    }
+
+    return { gameName: trimmedName, tagLine: trimmedTag };
+});
+
+export const config = {
+    apiKey,
+    region,
+    accounts,
+};
