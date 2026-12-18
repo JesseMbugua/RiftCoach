@@ -232,6 +232,17 @@ describe("analyzePlayerDeaths", () => {
         expect(analyzePlayerDeaths(match, timeline, "puuid-garen")).toEqual([]);
     });
 
+    it("throws when match and timeline have different matchIds", () => {
+        const { match } = createStandardMatch();
+        const mismatchedTimeline = createTimeline([], "DIFFERENT_MATCH_999");
+
+        expect(() =>
+            analyzePlayerDeaths(match, mismatchedTimeline, "puuid-garen"),
+        ).toThrow(
+            "Match ID mismatch: match (TEST_MATCH_1) does not match timeline (DIFFERENT_MATCH_999)",
+        );
+    });
+
     it("throws when the target player PUUID is not in the match", () => {
         const { match } = createStandardMatch();
         const timeline = createTimeline();

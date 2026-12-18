@@ -5,7 +5,12 @@ import type {
     TimelineEvent,
 } from "../types/riot.types.js";
 import { formatGameTime } from "../utils/time.utils.js";
+import { findPlayer } from "./player.service.js";
 
+/**
+ * Checks whether a timeline event represents a death of the target participant.
+ * Time complexity: O(1).
+ */
 function isTargetPlayerDeath(
     event: TimelineEvent,
     targetParticipantId: number,
@@ -15,20 +20,23 @@ function isTargetPlayerDeath(
     );
 }
 
+/**
+ * Extracts a chronologically ordered report of every death experienced by the target player.
+ * Time complexity: O(P + E + D log D), where P is the participant count, E is the total number
+ * of timeline events across all frames, and D is the number of deaths for the target player.
+ */
 export function analyzePlayerDeaths(
     match: MatchDetails,
     timeline: MatchTimeline,
     puuid: string,
 ): PlayerDeath[] {
-    const targetPlayer = match.info.participants.find(
-        (participant) => participant.puuid === puuid,
-    );
-
-    if (!targetPlayer) {
+    if (match.metadata.matchId !== timeline.metadata.matchId) {
         throw new Error(
-            `Missing player with puuid ${puuid} and matchId ${match.metadata.matchId}`,
+            `Match ID mismatch: match (${match.metadata.matchId}) does not match timeline (${timeline.metadata.matchId})`,
         );
     }
+
+    const targetPlayer = findPlayer(match, puuid);
 
     const championByParticipantId = new Map<number, string>(
         match.info.participants.map((participant) => [

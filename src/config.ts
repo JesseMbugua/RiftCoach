@@ -1,31 +1,58 @@
-import "dotenv/config";
+import dotenv from "dotenv";
 
-const apiKey = process.env.RIOT_API_KEY;
-const region = process.env.RIOT_REGION ?? "europe";
-const rawAccounts = process.env.RIOT_ACCOUNTS;
-
-if (!apiKey) {
-    throw new Error("RIOT_API_KEY is missing");
+export interface ConfiguredAccount {
+    gameName: string;
+    tagLine: string;
 }
 
-if (!rawAccounts) {
-    throw new Error("RIOT_ACCOUNTS is missing");
+export interface RiotConfig {
+    apiKey: string;
+    region: string;
+    accounts: ConfiguredAccount[];
 }
 
-const accounts = rawAccounts.split(",").map((account) => {
-    const [gameName, tagLine, ...extra] = account.trim().split("#");
-    const trimmedName = gameName?.trim();
-    const trimmedTag = tagLine?.trim();
+let cachedConfig: RiotConfig | null = null;
 
-    if (!trimmedName || !trimmedTag || extra.length > 0) {
-        throw new Error(`Invalid Riot ID: ${account}`);
+/**
+ * Lazily loads and validates Riot API configuration from environment variables.
+ * Time complexity: O(A) on first call where A is the number of entries in RIOT_ACCOUNTS; O(1) on subsequent cached calls.
+ */
+export function getConfig(): RiotConfig {
+    if (cachedConfig) {
+        return cachedConfig;
     }
 
-    return { gameName: trimmedName, tagLine: trimmedTag };
-});
+    dotenv.config();
 
-export const config = {
-    apiKey,
-    region,
-    accounts,
-};
+    const apiKey = process.env.RIOT_API_KEY;
+    const region = process.env.RIOT_REGION ?? "europe";
+    const rawAccounts = process.env.RIOT_ACCOUNTS;
+
+    if (!apiKey) {
+        throw new Error("RIOT_API_KEY is missing");
+    }
+
+    if (!rawAccounts) {
+        throw new Error("RIOT_ACCOUNTS is missing");
+    }
+
+    const accounts = rawAccounts.split(",").map((account) => {
+        const [gameName, tagLine, ...extra] = account.trim().split("#");
+        const trimmedName = gameName?.trim();
+        const trimmedTag = tagLine?.trim();
+
+        if (!trimmedName || !trimmedTag || extra.length > 0) {
+            throw new Error(`Invalid Riot ID: ${account}`);
+        }
+
+        return { gameName: trimmedName, tagLine: trimmedTag };
+    });
+
+    cachedConfig = {
+        apiKey,
+        region,
+        accounts,
+    };
+
+    return cachedConfig;
+}
