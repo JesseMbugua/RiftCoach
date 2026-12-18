@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     findLaneOpponent,
     findPlayer,
+    findPlayerByRiotId,
 } from "../../src/services/analysis.service.js";
 import { createMatch, createParticipant } from "../fixtures/match.fixture.js";
 
@@ -19,6 +20,32 @@ describe("findPlayer", () => {
 
         expect(() => findPlayer(match, "unknown-puuid")).toThrow(
             "Missing player with puuid unknown-puuid",
+        );
+    });
+});
+
+describe("findPlayerByRiotId", () => {
+    it("returns the matching participant case-insensitively", () => {
+        const player = createParticipant({
+            puuid: "player-1",
+            riotIdGameName: "Groten",
+            riotIdTagline: "EUW",
+        });
+        const match = createMatch([player]);
+
+        expect(findPlayerByRiotId(match, "groten", "euw")).toEqual(player);
+    });
+
+    it("throws when the supplied Riot ID does not exist", () => {
+        const match = createMatch([
+            createParticipant({
+                riotIdGameName: "Groten",
+                riotIdTagline: "EUW",
+            }),
+        ]);
+
+        expect(() => findPlayerByRiotId(match, "Nobody", "NA1")).toThrow(
+            "Missing player with Riot ID Nobody#NA1",
         );
     });
 });
