@@ -6,6 +6,7 @@ export interface RiotAccount {
 
 export interface Participant {
     puuid: string;
+    participantId: number;
     riotIdGameName: string;
     riotIdTagline: string;
     championName: string;
@@ -82,4 +83,9 @@ export interface MatchTimeline {
         frameInterval: number;
         frames: TimelineFrame[];
     };
+}
+
+export interface StoredMatch {
+    match: MatchDetails;
+    timeline: MatchTimeline;
 }
