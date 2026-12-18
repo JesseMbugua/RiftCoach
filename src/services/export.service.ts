@@ -18,8 +18,8 @@ export async function exportMatch(
     const matchJson = JSON.stringify(match, null, 2);
     const timelineJson = JSON.stringify(timeline, null, 2);
 
-    const FilePathMatchDetails = join(matchStorage, "match.json");
-    await writeFile(FilePathMatchDetails, matchJson, "utf8");
-    const FIlePathMatchTimeline = join(matchStorage, "timeline.json");
-    await writeFile(FIlePathMatchTimeline, timelineJson, "utf8");
+    const matchDetailsPath = join(matchStorage, "match.json");
+    await writeFile(matchDetailsPath, matchJson, "utf8");
+    const matchTimelinePath = join(matchStorage, "timeline.json");
+    await writeFile(matchTimelinePath, timelineJson, "utf8");
 }
