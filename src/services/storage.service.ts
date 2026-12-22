@@ -1,11 +1,10 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type {
     MatchDetails,
     MatchTimeline,
     StoredMatch,
 } from "../types/riot.types.js";
-import { match } from "node:assert/strict";
 
 // import { readFile } from "node:fs/promises";
 // const content = await readFile("example.json", "utf8");
@@ -33,4 +32,16 @@ export async function loadMatch(matchId: string): Promise<StoredMatch> {
         match: parsedDetailsContent,
         timeline: parsedTimelineContent,
     };
+}
+
+export async function listStoredMatches(): Promise<string[]> {
+    try {
+        const entries = await readdir("data", { withFileTypes: true });
+        return entries
+            .filter((entry) => entry.isDirectory())
+            .map((entry) => entry.name)
+            .sort();
+    } catch {
+        return [];
+    }
 }

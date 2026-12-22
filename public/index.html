@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>RiftCoach — Lane Differential Dashboard</title>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+        <style>
+            :root {
+                color-scheme: dark;
+                --bg: #0f172a;
+                --panel: #1e293b;
+                --border: #334155;
+                --text: #f8fafc;
+                --muted: #94a3b8;
+                --pos: #22c55e;
+                --neg: #ef4444;
+                --blue: #3b82f6;
+                --red: #f43f5e;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                font-family:
+                    system-ui,
+                    -apple-system,
+                    Segoe UI,
+                    Roboto,
+                    sans-serif;
+                background: var(--bg);
+                color: var(--text);
+                padding: 24px;
+            }
+            .container {
+                max-width: 1260px;
+                margin: 0 auto;
+            }
+            header {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: 16px;
+                margin-bottom: 20px;
+            }
+            h1 {
+                margin: 0;
+                font-size: 1.5rem;
+            }
+            .controls {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 12px;
+            }
+            select {
+                background: var(--panel);
+                color: var(--text);
+                border: 1px solid var(--border);
+                border-radius: 8px;
+                padding: 8px 12px;
+                font-size: 0.95rem;
+            }
+            .meta {
+                color: var(--muted);
+                margin-bottom: 20px;
+                font-size: 0.95rem;
+            }
+            .layout {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) 340px;
+                gap: 20px;
+                align-items: start;
+            }
+            @media (max-width: 960px) {
+                .layout {
+                    grid-template-columns: 1fr;
+                }
+            }
+            .charts-col {
+                display: grid;
+                grid-template-columns: 1fr;
+                gap: 20px;
+            }
+            .card {
+                background: var(--panel);
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                padding: 18px 20px;
+            }
+            .card h2 {
+                margin: 0 0 12px;
+                font-size: 1.1rem;
+            }
+            .chart-wrap {
+                position: relative;
+                height: 250px;
+                cursor: pointer;
+            }
+            .player-card {
+                position: sticky;
+                top: 24px;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                text-align: center;
+                gap: 12px;
+            }
+            .champ-avatar {
+                width: 112px;
+                height: 112px;
+                border-radius: 16px;
+                border: 2px solid var(--border);
+                object-fit: cover;
+                background: #0b1220;
+            }
+            .player-name {
+                font-size: 1.1rem;
+                font-weight: 700;
+                margin: 0;
+            }
+            .player-sub {
+                color: var(--muted);
+                font-size: 0.9rem;
+                margin: 0;
+            }
+            .team-badge {
+                display: inline-block;
+                padding: 3px 10px;
+                border-radius: 999px;
+                font-size: 0.78rem;
+                font-weight: 600;
+            }
+            .team-blue {
+                background: rgba(59, 130, 246, 0.2);
+                color: #93c5fd;
+            }
+            .team-red {
+                background: rgba(244, 63, 94, 0.2);
+                color: #fda4af;
+            }
+            .stats-grid {
+                width: 100%;
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 10px;
+            }
+            .kda-box {
+                width: 100%;
+                background: rgba(15, 23, 42, 0.65);
+                border: 1px solid var(--border);
+                border-radius: 10px;
+                padding: 12px 10px;
+            }
+            .kda-label {
+                font-size: 0.72rem;
+                text-transform: uppercase;
+                letter-spacing: 0.05em;
+                color: var(--muted);
+                margin-bottom: 4px;
+            }
+            .kda-value {
+                font-size: 1.25rem;
+                font-weight: 700;
+                letter-spacing: 0.03em;
+            }
+            .hint {
+                font-size: 0.8rem;
+                color: var(--muted);
+                margin: 0;
+            }
+            .reset-btn {
+                background: transparent;
+                color: #93c5fd;
+                border: 1px solid var(--border);
+                border-radius: 6px;
+                padding: 5px 10px;
+                font-size: 0.8rem;
+                cursor: pointer;
+                display: none;
+            }
+            .reset-btn:hover {
+                border-color: #93c5fd;
+            }
+            .error {
+                background: rgba(239, 68, 68, 0.15);
+                border: 1px solid var(--neg);
+                color: #fecaca;
+                padding: 12px 16px;
+                border-radius: 8px;
+                margin-bottom: 16px;
+                display: none;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <header>
+                <h1>RiftCoach — Lane Differential</h1>
+                <div class="controls">
+                    <select id="matchSelect" aria-label="Match"></select>
+                    <select id="playerSelect" aria-label="Player"></select>
+                </div>
+            </header>
+
+            <div id="errorBox" class="error"></div>
+            <div id="matchMeta" class="meta">Loading saved matches...</div>
+
+            <div class="layout">
+                <div class="charts-col">
+                    <section class="card">
+                        <h2>Gold Advantage</h2>
+                        <div class="chart-wrap">
+                            <canvas id="goldChart"></canvas>
+                        </div>
+                    </section>
+                    <section class="card">
+                        <h2>XP Advantage</h2>
+                        <div class="chart-wrap">
+                            <canvas id="xpChart"></canvas>
+                        </div>
+                    </section>
+                    <section class="card">
+                        <h2>CS Advantage</h2>
+                        <div class="chart-wrap">
+                            <canvas id="csChart"></canvas>
+                        </div>
+                    </section>
+                </div>
+
+                <aside class="card player-card" id="playerCard">
+                    <img
+                        id="champAvatar"
+                        class="champ-avatar"
+                        alt="Champion portrait"
+                    />
+                    <p id="playerName" class="player-name">—</p>
+                    <p id="playerSub" class="player-sub">—</p>
+                    <span id="teamBadge" class="team-badge team-blue">—</span>
+
+                    <div class="stats-grid">
+                        <div class="kda-box">
+                            <div class="kda-label">Final KDA</div>
+                            <div id="finalKda" class="kda-value">—</div>
+                        </div>
+                        <div class="kda-box">
+                            <div id="pointCsLabel" class="kda-label">
+                                CS at Point
+                            </div>
+                            <div id="pointCs" class="kda-value">—</div>
+                        </div>
+                        <div class="kda-box">
+                            <div id="pointKdaLabel" class="kda-label">
+                                KDA at Point
+                            </div>
+                            <div id="pointKda" class="kda-value">—</div>
+                        </div>
+                        <div class="kda-box">
+                            <div id="pointLevelLabel" class="kda-label">
+                                Level at Point
+                            </div>
+                            <div id="pointLevel" class="kda-value">—</div>
+                        </div>
+                    </div>
+
+                    <button id="resetPointBtn" class="reset-btn" type="button">
+                        Reset Selection
+                    </button>
+                    <p class="hint">
+                        Click any point on a graph to inspect KDA, CS, and level
+                        at that game time.
+                    </p>
+                </aside>
+            </div>
+        </div>
+
+        <script>
+            const matchSelect = document.getElementById("matchSelect");
+            const playerSelect = document.getElementById("playerSelect");
+            const matchMeta = document.getElementById("matchMeta");
+            const errorBox = document.getElementById("errorBox");
+
+            const champAvatar = document.getElementById("champAvatar");
+            const playerNameEl = document.getElementById("playerName");
+            const playerSubEl = document.getElementById("playerSub");
+            const teamBadgeEl = document.getElementById("teamBadge");
+            const finalKdaEl = document.getElementById("finalKda");
+            const pointKdaLabelEl = document.getElementById("pointKdaLabel");
+            const pointKdaEl = document.getElementById("pointKda");
+            const pointCsLabelEl = document.getElementById("pointCsLabel");
+            const pointCsEl = document.getElementById("pointCs");
+            const pointLevelLabelEl =
+                document.getElementById("pointLevelLabel");
+            const pointLevelEl = document.getElementById("pointLevel");
+            const resetPointBtn = document.getElementById("resetPointBtn");
+
+            const ROLE_LABELS = {
+                TOP: "Top",
+                JUNGLE: "Jungle",
+                MIDDLE: "Mid",
+                BOTTOM: "Bot",
+                UTILITY: "Support",
+            };
+
+            const charts = {};
+            let currentReport = null;
+
+            function showError(message) {
+                errorBox.textContent = message;
+                errorBox.style.display = "block";
+            }
+
+            function clearError() {
+                errorBox.style.display = "none";
+                errorBox.textContent = "";
+            }
+
+            function formatKda(kda) {
+                return `${kda.kills} / ${kda.deaths} / ${kda.assists}`;
+            }
+
+            function csPerMin(timestamp, cs) {
+                const minutes = timestamp / 60000;
+                if (minutes <= 0) {
+                    return "0.0";
+                }
+                const csm = cs / minutes;
+                return csm.toFixed(1);
+            }
+
+            function buildFallbackAvatarBase64(championName, teamId) {
+                const initials = (championName || "?")
+                    .slice(0, 2)
+                    .toUpperCase();
+                const bg = teamId === 200 ? "#4c1d24" : "#172554";
+                const accent = teamId === 200 ? "#f43f5e" : "#3b82f6";
+                const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" rx="18" fill="${bg}"/><rect x="4" y="4" width="120" height="120" rx="14" fill="none" stroke="${accent}" stroke-width="4"/><text x="64" y="76" text-anchor="middle" font-family="system-ui,sans-serif" font-size="44" font-weight="700" fill="#f8fafc">${initials}</text></svg>`;
+                return `data:image/svg+xml;base64,${btoa(svg)}`;
+            }
+
+            function getDataDragonVersion(gameVersion) {
+                if (!gameVersion) return "15.1.1";
+                const parts = gameVersion.split(".");
+                if (parts.length >= 2) {
+                    return `${parts[0]}.${parts[1]}.1`;
+                }
+                return "15.1.1";
+            }
+
+            function updatePlayerCard(data) {
+                const profile = data.playerProfile;
+                if (!profile) return;
+
+                const fallbackSrc = buildFallbackAvatarBase64(
+                    profile.championName,
+                    profile.teamId,
+                );
+                const patch = getDataDragonVersion(data.gameVersion);
+                champAvatar.onerror = () => {
+                    champAvatar.onerror = null;
+                    champAvatar.src = fallbackSrc;
+                };
+                champAvatar.src = `https://ddragon.leagueoflegends.com/cdn/${patch}/img/champion/${encodeURIComponent(profile.championName)}.png`;
+                champAvatar.alt = profile.championName;
+
+                playerNameEl.textContent = profile.championName;
+                playerSubEl.textContent = `${profile.riotId} • ${profile.roleLabel}`;
+
+                teamBadgeEl.textContent = profile.teamName;
+                teamBadgeEl.className = `team-badge ${profile.teamId === 200 ? "team-red" : "team-blue"}`;
+
+                finalKdaEl.textContent = formatKda(profile.finalKda);
+                resetSelectedPoint();
+            }
+
+            function resetSelectedPoint() {
+                pointKdaLabelEl.textContent = "KDA at Point";
+                pointKdaEl.textContent = "—";
+                pointCsLabelEl.textContent = "CS at Point";
+                pointCsEl.textContent = "—";
+                pointLevelLabelEl.textContent = "Level at Point";
+                pointLevelEl.textContent = "—";
+                resetPointBtn.style.display = "none";
+            }
+
+            function selectFrameIndex(index) {
+                if (!currentReport || !currentReport.kdaTimeline) return;
+                const point = currentReport.kdaTimeline[index];
+                const frame = currentReport.frames[index];
+                if (!point || !frame) return;
+
+                pointKdaLabelEl.textContent = `KDA at ${point.gameTime}`;
+                pointKdaEl.textContent = formatKda(point);
+                pointCsLabelEl.textContent = `CS at ${point.gameTime}`;
+                pointCsEl.textContent = `${frame.cs.player} (${csPerMin(frame.timestamp, frame.cs.player)}/m)`;
+                pointLevelLabelEl.textContent = `Level at ${point.gameTime}`;
+                pointLevelEl.textContent = `Lvl ${point.level}`;
+                resetPointBtn.style.display = "inline-block";
+            }
+
+            function renderAdvantageChart(
+                canvasId,
+                label,
+                frames,
+                metricKey,
+                suffix = "",
+            ) {
+                const labels = frames.map((f) => f.gameTime);
+                const values = frames.map((f) => f[metricKey].difference);
+
+                if (charts[canvasId]) {
+                    charts[canvasId].destroy();
+                }
+
+                const ctx = document.getElementById(canvasId).getContext("2d");
+                charts[canvasId] = new Chart(ctx, {
+                    type: "line",
+                    data: {
+                        labels,
+                        datasets: [
+                            {
+                                label,
+                                data: values,
+                                tension: 0.25,
+                                borderWidth: 2,
+                                pointRadius: 3,
+                                pointHoverRadius: 6,
+                                segment: {
+                                    borderColor: (c) =>
+                                        c.p1.parsed.y >= 0
+                                            ? "#22c55e"
+                                            : "#ef4444",
+                                },
+                                pointBackgroundColor: (c) =>
+                                    (c.parsed?.y ?? 0) >= 0
+                                        ? "#22c55e"
+                                        : "#ef4444",
+                                fill: {
+                                    target: "origin",
+                                    above: "rgba(34, 197, 94, 0.16)",
+                                    below: "rgba(239, 68, 68, 0.16)",
+                                },
+                            },
+                        ],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { mode: "index", intersect: false },
+                        onClick: (_event, elements, chart) => {
+                            if (elements && elements.length > 0) {
+                                selectFrameIndex(elements[0].index);
+                                return;
+                            }
+                            const nearest = chart.getElementsAtEventForMode(
+                                _event,
+                                "index",
+                                { intersect: false },
+                                true,
+                            );
+                            if (nearest && nearest.length > 0) {
+                                selectFrameIndex(nearest[0].index);
+                            }
+                        },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: (context) => {
+                                        const frame = frames[context.dataIndex];
+                                        const m = frame[metricKey];
+                                        const sign =
+                                            m.difference > 0 ? "+" : "";
+                                        return `${sign}${m.difference}${suffix} (Player: ${m.player}${suffix} vs Opponent: ${m.opponent}${suffix})`;
+                                    },
+                                },
+                            },
+                        },
+                        scales: {
+                            x: {
+                                grid: { color: "rgba(148, 163, 184, 0.1)" },
+                                ticks: { color: "#94a3b8" },
+                            },
+                            y: {
+                                grid: {
+                                    color: (c) =>
+                                        c.tick.value === 0
+                                            ? "rgba(248, 250, 252, 0.45)"
+                                            : "rgba(148, 163, 184, 0.1)",
+                                },
+                                ticks: { color: "#94a3b8" },
+                            },
+                        },
+                    },
+                });
+            }
+
+            async function loadReport(matchId, puuid) {
+                clearError();
+                const res = await fetch(
+                    `/api/matches/${encodeURIComponent(matchId)}/lane-differential?player=${encodeURIComponent(puuid)}`,
+                );
+                const data = await res.json();
+                if (!res.ok) {
+                    showError(data.error || "Failed to load lane differential");
+                    return;
+                }
+
+                currentReport = data;
+                const roleName =
+                    ROLE_LABELS[data.teamPosition] || data.teamPosition;
+                const deathTimes = (data.deaths || [])
+                    .map((d) => d.gameTime)
+                    .join(", ");
+                matchMeta.textContent = `${data.matchId} • ${roleName}: ${data.player} vs ${data.opponent} • Deaths: ${deathTimes || "None"}`;
+
+                updatePlayerCard(data);
+                renderAdvantageChart(
+                    "goldChart",
+                    "Gold Advantage",
+                    data.frames,
+                    "gold",
+                    "g",
+                );
+                renderAdvantageChart(
+                    "xpChart",
+                    "XP Advantage",
+                    data.frames,
+                    "xp",
+                );
+                renderAdvantageChart(
+                    "csChart",
+                    "CS Advantage",
+                    data.frames,
+                    "cs",
+                );
+            }
+
+            async function loadPlayers(matchId) {
+                clearError();
+                const res = await fetch(
+                    `/api/matches/${encodeURIComponent(matchId)}/players`,
+                );
+                const data = await res.json();
+                if (!res.ok) {
+                    showError(data.error || "Failed to load players");
+                    return;
+                }
+
+                playerSelect.innerHTML = "";
+                const roleOrder = {
+                    TOP: 0,
+                    JUNGLE: 1,
+                    MIDDLE: 2,
+                    BOTTOM: 3,
+                    UTILITY: 4,
+                };
+                const teams = new Map();
+                for (const p of data.players) {
+                    const groupLabel =
+                        p.teamName ||
+                        (p.teamId === 100
+                            ? "Blue Team"
+                            : p.teamId === 200
+                              ? "Red Team"
+                              : `Team ${p.teamId}`);
+                    if (!teams.has(groupLabel)) {
+                        teams.set(groupLabel, []);
+                    }
+                    teams.get(groupLabel).push(p);
+                }
+
+                let firstPuuid = null;
+                for (const [teamLabel, members] of teams.entries()) {
+                    members.sort(
+                        (a, b) =>
+                            (roleOrder[a.teamPosition] ?? 99) -
+                            (roleOrder[b.teamPosition] ?? 99),
+                    );
+                    const group = document.createElement("optgroup");
+                    group.label = teamLabel;
+                    for (const p of members) {
+                        const option = document.createElement("option");
+                        option.value = p.puuid;
+                        option.textContent = `${p.riotId} (${p.championName} — ${p.roleLabel || p.teamPosition || "N/A"})`;
+                        group.appendChild(option);
+                        if (!firstPuuid) firstPuuid = p.puuid;
+                    }
+                    playerSelect.appendChild(group);
+                }
+
+                if (firstPuuid) {
+                    await loadReport(matchId, firstPuuid);
+                }
+            }
+
+            async function init() {
+                const res = await fetch("/api/matches");
+                const data = await res.json();
+                if (!data.matches || data.matches.length === 0) {
+                    matchMeta.textContent = "No saved matches found in data/.";
+                    return;
+                }
+
+                matchSelect.innerHTML = "";
+                for (const matchId of data.matches) {
+                    const option = document.createElement("option");
+                    option.value = matchId;
+                    option.textContent = matchId;
+                    matchSelect.appendChild(option);
+                }
+
+                await loadPlayers(data.matches[0]);
+            }
+
+            resetPointBtn.addEventListener("click", resetSelectedPoint);
+            matchSelect.addEventListener("change", () =>
+                loadPlayers(matchSelect.value),
+            );
+            playerSelect.addEventListener("change", () =>
+                loadReport(matchSelect.value, playerSelect.value),
+            );
+
+            init().catch((err) => showError(err.message));
+        </script>
+    </body>
+</html>

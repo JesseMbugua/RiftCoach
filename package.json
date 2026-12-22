@@ -5,6 +5,7 @@
     "main": "index.js",
     "scripts": {
         "start": "tsx src/index.ts",
+        "dashboard": "tsx src/server.ts",
         "typecheck": "tsc --noEmit",
         "test": "vitest"
     },
