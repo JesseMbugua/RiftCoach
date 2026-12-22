@@ -1,5 +1,6 @@
 import { loadMatch } from "./services/storage.service.js";
 import {
+    analyzeLaneDifferential,
     analyzePlayerDeaths,
     findPlayer,
     findPlayerByRiotId,
@@ -24,11 +25,11 @@ function resolveTargetPlayer(
 }
 
 async function main() {
-    const [, , matchId, playerIdentifier] = process.argv;
+    const [, , matchId, playerIdentifier, mode = "lane"] = process.argv;
 
     if (!matchId || !playerIdentifier) {
         console.error(
-            "Usage: npm start -- <matchId> <puuid | gameName#tagLine>",
+            "Usage: npm start -- <matchId> <puuid | gameName#tagLine> [lane | deaths]",
         );
         process.exitCode = 1;
         return;
@@ -36,16 +37,37 @@ async function main() {
 
     const stored = await loadMatch(matchId);
     const targetPlayer = resolveTargetPlayer(stored.match, playerIdentifier);
-    const deaths = analyzePlayerDeaths(
-        stored.match,
-        stored.timeline,
-        targetPlayer.puuid,
-    );
 
-    console.log(
-        `Death analysis for ${targetPlayer.riotIdGameName}#${targetPlayer.riotIdTagline} (${targetPlayer.championName}) in ${stored.match.metadata.matchId}:`,
-    );
-    console.log(JSON.stringify(deaths, null, 2));
+    if (mode === "deaths") {
+        const deaths = analyzePlayerDeaths(
+            stored.match,
+            stored.timeline,
+            targetPlayer.puuid,
+        );
+
+        console.log(
+            `Death analysis for ${targetPlayer.riotIdGameName}#${targetPlayer.riotIdTagline} (${targetPlayer.championName}) in ${stored.match.metadata.matchId}:`,
+        );
+        console.log(JSON.stringify(deaths, null, 2));
+        return;
+    }
+
+    if (mode === "lane") {
+        const report = analyzeLaneDifferential(
+            stored.match,
+            stored.timeline,
+            targetPlayer.puuid,
+        );
+
+        console.log(
+            `Lane differential for ${targetPlayer.riotIdGameName}#${targetPlayer.riotIdTagline} (${report.player} vs ${report.opponent}, ${report.teamPosition}) in ${report.matchId}:`,
+        );
+        console.log(JSON.stringify(report, null, 2));
+        return;
+    }
+
+    console.error(`Unknown analysis mode "${mode}". Expected "lane" or "deaths".`);
+    process.exitCode = 1;
 }
 
 main().catch((error: unknown) => {

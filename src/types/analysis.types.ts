@@ -8,3 +8,26 @@ export interface PlayerDeath {
     assists: string[];
     position: Position | null;
 }
+
+export interface MetricComparison {
+    player: number;
+    opponent: number;
+    difference: number;
+}
+
+export interface LaneDifferentialFrame {
+    timestamp: number;
+    gameTime: string;
+    gold: MetricComparison;
+    currentGold: MetricComparison;
+    xp: MetricComparison;
+    cs: MetricComparison;
+}
+
+export interface LaneDifferentialReport {
+    matchId: string;
+    teamPosition: string;
+    player: string;
+    opponent: string;
+    frames: LaneDifferentialFrame[];
+}
