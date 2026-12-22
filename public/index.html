@@ -64,8 +64,37 @@
             }
             .meta {
                 color: var(--muted);
-                margin-bottom: 20px;
+                margin-bottom: 12px;
                 font-size: 0.95rem;
+            }
+            .legend {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 18px;
+                align-items: center;
+                margin-bottom: 18px;
+                font-size: 0.85rem;
+                color: var(--muted);
+            }
+            .legend-item {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+            }
+            .swatch {
+                display: inline-block;
+                width: 24px;
+                height: 0;
+                border-top: 2px solid var(--text);
+            }
+            .swatch-pos {
+                border-top-color: var(--pos);
+            }
+            .swatch-neg {
+                border-top-color: var(--neg);
+            }
+            .swatch-gap {
+                border-top: 2px dashed var(--muted);
             }
             .layout {
                 display: grid;
@@ -206,6 +235,18 @@
 
             <div id="errorBox" class="error"></div>
             <div id="matchMeta" class="meta">Loading saved matches...</div>
+            <div class="legend" aria-label="Chart legend">
+                <span class="legend-item">
+                    <span class="swatch swatch-pos"></span> Advantage (&ge; 0)
+                </span>
+                <span class="legend-item">
+                    <span class="swatch swatch-neg"></span> Deficit (&lt; 0)
+                </span>
+                <span class="legend-item">
+                    <span class="swatch swatch-gap"></span> Missing timeline
+                    interval
+                </span>
+            </div>
 
             <div class="layout">
                 <div class="charts-col">
@@ -269,7 +310,8 @@
                     </button>
                     <p class="hint">
                         Click any point on a graph to inspect KDA, CS, and level
-                        at that game time.
+                        at that game time. Dashed line segments indicate missing
+                        timeline intervals.
                     </p>
                 </aside>
             </div>
@@ -399,7 +441,8 @@
                 pointCsLabelEl.textContent = `CS at ${point.gameTime}`;
                 pointCsEl.textContent = `${frame.cs.player} (${csPerMin(frame.timestamp, frame.cs.player)}/m)`;
                 pointLevelLabelEl.textContent = `Level at ${point.gameTime}`;
-                pointLevelEl.textContent = `Lvl ${point.level}`;
+                pointLevelEl.textContent =
+                    point.level !== null ? `Lvl ${point.level}` : "N/A";
                 resetPointBtn.style.display = "inline-block";
             }
 
@@ -416,7 +459,15 @@
                 frames,
                 metricKey,
                 suffix = "",
+                frameIntervalMs = 60000,
             ) {
+                const gapThresholdMinutes = (frameIntervalMs / 60000) * 1.5;
+                const hasMissingInterval = frames.some(
+                    (f, i) =>
+                        i > 0 &&
+                        (f.timestamp - frames[i - 1].timestamp) / 60000 >
+                            gapThresholdMinutes,
+                );
                 const points = frames.map((f) => ({
                     x: f.timestamp / 60000,
                     y: f[metricKey].difference,
@@ -434,7 +485,7 @@
                             {
                                 label,
                                 data: points,
-                                tension: 0.25,
+                                tension: hasMissingInterval ? 0 : 0.25,
                                 borderWidth: 2,
                                 pointRadius: 3,
                                 pointHoverRadius: 6,
@@ -444,7 +495,8 @@
                                             ? "#22c55e"
                                             : "#ef4444",
                                     borderDash: (c) =>
-                                        c.p1.parsed.x - c.p0.parsed.x > 1.5
+                                        c.p1.parsed.x - c.p0.parsed.x >
+                                        gapThresholdMinutes
                                             ? [6, 6]
                                             : undefined,
                                 },
@@ -558,6 +610,7 @@
                         .join(", ");
                     matchMeta.textContent = `${data.matchId} • ${roleName}: ${data.player} vs ${data.opponent} • Deaths: ${deathTimes || "None"}`;
 
+                    const frameInterval = data.frameInterval || 60000;
                     updatePlayerCard(data);
                     renderAdvantageChart(
                         "goldChart",
@@ -565,18 +618,23 @@
                         data.frames,
                         "gold",
                         "g",
+                        frameInterval,
                     );
                     renderAdvantageChart(
                         "xpChart",
                         "XP Advantage",
                         data.frames,
                         "xp",
+                        "",
+                        frameInterval,
                     );
                     renderAdvantageChart(
                         "csChart",
                         "CS Advantage",
                         data.frames,
                         "cs",
+                        "",
+                        frameInterval,
                     );
                 } catch (err) {
                     if (err && err.name === "AbortError") return;
@@ -597,6 +655,10 @@
                 playersAbortController = controller;
                 const requestId = ++playersRequestId;
 
+                playerSelect.disabled = true;
+                currentReport = null;
+                resetSelectedPoint();
+                matchMeta.textContent = `Loading players for ${matchId}...`;
                 clearError();
                 try {
                     const res = await fetch(
@@ -654,12 +716,17 @@
                     }
 
                     if (firstPuuid && requestId === playersRequestId) {
+                        playerSelect.disabled = false;
                         await loadReport(matchId, firstPuuid);
                     }
                 } catch (err) {
                     if (err && err.name === "AbortError") return;
                     if (requestId === playersRequestId) {
                         showError(err?.message || "Failed to load players");
+                    }
+                } finally {
+                    if (requestId === playersRequestId) {
+                        playerSelect.disabled = false;
                     }
                 }
             }

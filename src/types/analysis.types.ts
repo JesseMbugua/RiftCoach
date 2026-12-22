@@ -38,5 +38,5 @@ export interface KdaTimelinePoint {
     kills: number;
     deaths: number;
     assists: number;
-    level: number;
+    level: number | null;
 }

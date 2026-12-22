@@ -89,7 +89,7 @@ describe("computeKdaTimeline", () => {
         ]);
     });
 
-    it("handles out-of-order events and defaults level to 1 when participantFrame is missing", () => {
+    it("handles out-of-order events and returns null level when participantFrame is missing", () => {
         const timeline = createTimeline([
             createTimelineFrame(
                 [
@@ -120,7 +120,7 @@ describe("computeKdaTimeline", () => {
             kills: 1,
             deaths: 0,
             assists: 0,
-            level: 1,
+            level: null,
         });
         expect(kda[1]).toEqual({
             timestamp: 600000,
@@ -128,7 +128,7 @@ describe("computeKdaTimeline", () => {
             kills: 1,
             deaths: 1,
             assists: 0,
-            level: 1,
+            level: null,
         });
     });
 });

@@ -1,4 +1,6 @@
 export {
+    InvalidPlayerIdentifierError,
+    PlayerNotFoundError,
     findLaneOpponent,
     findPlayer,
     findPlayerByRiotId,
