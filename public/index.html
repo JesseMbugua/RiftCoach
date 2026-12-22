@@ -96,6 +96,122 @@
             .swatch-gap {
                 border-top: 2px dashed var(--muted);
             }
+            .swatch-item-marker {
+                border-top: 2px dashed #22c55e;
+            }
+            .swatch-death-marker {
+                border-top: 2px dashed #ef4444;
+            }
+            .progression-header {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: space-between;
+                align-items: center;
+                gap: 8px;
+                margin-bottom: 14px;
+            }
+            .timing-pill {
+                font-size: 0.82rem;
+                font-weight: 600;
+                padding: 4px 10px;
+                border-radius: 999px;
+                background: rgba(148, 163, 184, 0.16);
+                color: var(--muted);
+            }
+            .timing-pill.ahead {
+                background: rgba(34, 197, 94, 0.18);
+                color: #86efac;
+            }
+            .timing-pill.behind {
+                background: rgba(239, 68, 68, 0.18);
+                color: #fca5a5;
+            }
+            .progression-row {
+                margin-bottom: 14px;
+            }
+            .progression-row:last-child {
+                margin-bottom: 0;
+            }
+            .progression-row-title {
+                font-size: 0.85rem;
+                color: var(--muted);
+                margin: 0 0 8px;
+            }
+            .item-strip {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 10px;
+            }
+            .item-tile {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                width: 82px;
+                padding: 8px 6px;
+                border-radius: 10px;
+                background: rgba(15, 23, 42, 0.65);
+                border: 1px solid var(--border);
+                text-align: center;
+            }
+            .item-tile img {
+                width: 44px;
+                height: 44px;
+                border-radius: 8px;
+                border: 1px solid var(--border);
+                margin-bottom: 5px;
+            }
+            .item-tile-name {
+                font-size: 0.7rem;
+                line-height: 1.2;
+                color: var(--text);
+                max-width: 100%;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            .item-tile-time {
+                font-size: 0.72rem;
+                color: var(--muted);
+                margin-top: 2px;
+            }
+            .inv-box {
+                width: 100%;
+                background: rgba(15, 23, 42, 0.65);
+                border: 1px solid var(--border);
+                border-radius: 10px;
+                padding: 12px 10px;
+            }
+            .inv-grid {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 6px;
+                margin-top: 6px;
+            }
+            .inv-slot {
+                position: relative;
+                width: 38px;
+                height: 38px;
+            }
+            .inv-slot img {
+                width: 38px;
+                height: 38px;
+                border-radius: 7px;
+                border: 1px solid var(--border);
+                display: block;
+            }
+            .inv-count {
+                position: absolute;
+                right: -3px;
+                bottom: -3px;
+                background: #0f172a;
+                border: 1px solid var(--border);
+                color: var(--text);
+                font-size: 0.65rem;
+                font-weight: 700;
+                padding: 0 4px;
+                border-radius: 6px;
+            }
             .layout {
                 display: grid;
                 grid-template-columns: minmax(0, 1fr) 340px;
@@ -246,10 +362,43 @@
                     <span class="swatch swatch-gap"></span> Missing timeline
                     interval
                 </span>
+                <span class="legend-item">
+                    <span class="swatch swatch-item-marker"></span> Item
+                    completion
+                </span>
+                <span class="legend-item">
+                    <span class="swatch swatch-death-marker"></span> Death
+                </span>
             </div>
 
             <div class="layout">
                 <div class="charts-col">
+                    <section class="card" id="itemProgressionCard">
+                        <div class="progression-header">
+                            <h2 id="itemProgressionTitle">Item Progression</h2>
+                            <span id="firstItemTimingPill" class="timing-pill"
+                                >—</span
+                            >
+                        </div>
+                        <div class="progression-row">
+                            <p id="playerItemsLabel" class="progression-row-title">
+                                Player
+                            </p>
+                            <div id="playerItemsStrip" class="item-strip"></div>
+                        </div>
+                        <div class="progression-row">
+                            <p
+                                id="opponentItemsLabel"
+                                class="progression-row-title"
+                            >
+                                Lane opponent
+                            </p>
+                            <div
+                                id="opponentItemsStrip"
+                                class="item-strip"
+                            ></div>
+                        </div>
+                    </section>
                     <section class="card">
                         <h2>Gold Advantage</h2>
                         <div class="chart-wrap">
@@ -305,6 +454,15 @@
                         </div>
                     </div>
 
+                    <div class="inv-box">
+                        <div id="pointInvLabel" class="kda-label">
+                            Inventory at Point
+                        </div>
+                        <div id="pointInvGrid" class="inv-grid">
+                            <span class="hint">Click graph</span>
+                        </div>
+                    </div>
+
                     <button id="resetPointBtn" class="reset-btn" type="button">
                         Reset Selection
                     </button>
@@ -335,6 +493,22 @@
             const pointLevelLabelEl =
                 document.getElementById("pointLevelLabel");
             const pointLevelEl = document.getElementById("pointLevel");
+            const pointInvLabelEl = document.getElementById("pointInvLabel");
+            const pointInvGridEl = document.getElementById("pointInvGrid");
+            const itemProgressionTitleEl = document.getElementById(
+                "itemProgressionTitle",
+            );
+            const firstItemTimingPillEl = document.getElementById(
+                "firstItemTimingPill",
+            );
+            const playerItemsLabelEl =
+                document.getElementById("playerItemsLabel");
+            const playerItemsStripEl =
+                document.getElementById("playerItemsStrip");
+            const opponentItemsLabelEl =
+                document.getElementById("opponentItemsLabel");
+            const opponentItemsStripEl =
+                document.getElementById("opponentItemsStrip");
             const resetPointBtn = document.getElementById("resetPointBtn");
 
             const ROLE_LABELS = {
@@ -420,6 +594,139 @@
                 resetSelectedPoint();
             }
 
+            function buildItemFallbackBase64(itemId) {
+                const label = String(itemId).slice(-3);
+                const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="10" fill="#1e293b"/><rect x="2" y="2" width="60" height="60" rx="8" fill="none" stroke="#475569" stroke-width="2"/><text x="32" y="38" text-anchor="middle" font-family="system-ui,sans-serif" font-size="18" font-weight="700" fill="#cbd5e1">${label}</text></svg>`;
+                return `data:image/svg+xml;base64,${btoa(svg)}`;
+            }
+
+            function getItemIconUrl(image, patch) {
+                if (!image || !patch) return null;
+                return `https://ddragon.leagueoflegends.com/cdn/${encodeURIComponent(patch)}/img/item/${encodeURIComponent(image)}`;
+            }
+
+            function formatDiffDuration(ms) {
+                const absSec = Math.floor(Math.abs(ms) / 1000);
+                const mins = Math.floor(absSec / 60);
+                const secs = absSec % 60;
+                return `${mins}:${String(secs).padStart(2, "0")}`;
+            }
+
+            function renderItemStrip(container, items, patch) {
+                container.innerHTML = "";
+                if (!items || items.length === 0) {
+                    const empty = document.createElement("span");
+                    empty.className = "hint";
+                    empty.textContent = "No completed items recorded";
+                    container.appendChild(empty);
+                    return;
+                }
+
+                for (const item of items) {
+                    const tile = document.createElement("div");
+                    tile.className = "item-tile";
+                    const name = item.itemName || `Item #${item.itemId}`;
+                    tile.title = `${name} (${item.gameTime})`;
+
+                    const img = document.createElement("img");
+                    const fallback = buildItemFallbackBase64(item.itemId);
+                    const iconUrl = getItemIconUrl(item.image, patch);
+                    img.alt = name;
+                    img.onerror = () => {
+                        img.onerror = null;
+                        img.src = fallback;
+                    };
+                    img.src = iconUrl || fallback;
+
+                    const nameEl = document.createElement("span");
+                    nameEl.className = "item-tile-name";
+                    nameEl.textContent = name;
+
+                    const timeEl = document.createElement("span");
+                    timeEl.className = "item-tile-time";
+                    timeEl.textContent = item.gameTime;
+
+                    tile.appendChild(img);
+                    tile.appendChild(nameEl);
+                    tile.appendChild(timeEl);
+                    container.appendChild(tile);
+                }
+            }
+
+            function renderItemProgression(data) {
+                const prog = data.itemProgression;
+                if (!prog) return;
+
+                const patch =
+                    prog.metadataPatch || getDataDragonVersion(data.gameVersion);
+                itemProgressionTitleEl.textContent = `Item Progression — ${prog.player.championName} vs ${prog.opponent.championName}`;
+                playerItemsLabelEl.textContent = `${prog.player.championName} (Player)`;
+                opponentItemsLabelEl.textContent = `${prog.opponent.championName} (Lane opponent)`;
+
+                if (prog.firstCompletedItemDiffMs === null) {
+                    firstItemTimingPillEl.textContent =
+                        prog.metadataPatch === null
+                            ? "Item metadata unavailable"
+                            : "First item comparison N/A";
+                    firstItemTimingPillEl.className = "timing-pill";
+                } else if (prog.firstCompletedItemDiffMs >= 0) {
+                    firstItemTimingPillEl.textContent = `First item +${formatDiffDuration(prog.firstCompletedItemDiffMs)} earlier`;
+                    firstItemTimingPillEl.className = "timing-pill ahead";
+                } else {
+                    firstItemTimingPillEl.textContent = `First item ${formatDiffDuration(prog.firstCompletedItemDiffMs)} later`;
+                    firstItemTimingPillEl.className = "timing-pill behind";
+                }
+
+                renderItemStrip(
+                    playerItemsStripEl,
+                    prog.player.completedItems,
+                    patch,
+                );
+                renderItemStrip(
+                    opponentItemsStripEl,
+                    prog.opponent.completedItems,
+                    patch,
+                );
+            }
+
+            function renderSelectedInventory(snapshot, patch) {
+                pointInvGridEl.innerHTML = "";
+                if (!snapshot || !snapshot.items || snapshot.items.length === 0) {
+                    const empty = document.createElement("span");
+                    empty.className = "hint";
+                    empty.textContent = "Empty";
+                    pointInvGridEl.appendChild(empty);
+                    return;
+                }
+
+                for (const entry of snapshot.items) {
+                    const slot = document.createElement("div");
+                    slot.className = "inv-slot";
+                    const name = entry.itemName || `Item #${entry.itemId}`;
+                    slot.title =
+                        entry.count > 1 ? `${name} ×${entry.count}` : name;
+
+                    const img = document.createElement("img");
+                    const fallback = buildItemFallbackBase64(entry.itemId);
+                    const iconUrl = getItemIconUrl(entry.image, patch);
+                    img.alt = name;
+                    img.onerror = () => {
+                        img.onerror = null;
+                        img.src = fallback;
+                    };
+                    img.src = iconUrl || fallback;
+                    slot.appendChild(img);
+
+                    if (entry.count > 1) {
+                        const badge = document.createElement("span");
+                        badge.className = "inv-count";
+                        badge.textContent = `×${entry.count}`;
+                        slot.appendChild(badge);
+                    }
+                    pointInvGridEl.appendChild(slot);
+                }
+            }
+
             function resetSelectedPoint() {
                 pointKdaLabelEl.textContent = "KDA at Point";
                 pointKdaEl.textContent = "—";
@@ -427,6 +734,8 @@
                 pointCsEl.textContent = "—";
                 pointLevelLabelEl.textContent = "Level at Point";
                 pointLevelEl.textContent = "—";
+                pointInvLabelEl.textContent = "Inventory at Point";
+                pointInvGridEl.innerHTML = '<span class="hint">Click graph</span>';
                 resetPointBtn.style.display = "none";
             }
 
@@ -443,6 +752,12 @@
                 pointLevelLabelEl.textContent = `Level at ${point.gameTime}`;
                 pointLevelEl.textContent =
                     point.level !== null ? `Lvl ${point.level}` : "N/A";
+                pointInvLabelEl.textContent = `Inventory at ${point.gameTime}`;
+                const patch =
+                    currentReport.itemProgression?.metadataPatch ||
+                    getDataDragonVersion(currentReport.gameVersion);
+                const invSnapshot = currentReport.inventoryTimeline?.[index];
+                renderSelectedInventory(invSnapshot, patch);
                 resetPointBtn.style.display = "inline-block";
             }
 
@@ -453,6 +768,44 @@
                 return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
             }
 
+            const verticalMarkersPlugin = {
+                id: "verticalMarkers",
+                afterDatasetsDraw(chart, _args, pluginOptions) {
+                    const markers = pluginOptions?.markers;
+                    if (!markers || markers.length === 0) return;
+
+                    const { ctx, chartArea, scales } = chart;
+                    const xScale = scales.x;
+                    if (!xScale || !chartArea) return;
+
+                    ctx.save();
+                    ctx.font = "600 10px system-ui, sans-serif";
+                    ctx.textAlign = "center";
+
+                    for (let i = 0; i < markers.length; i++) {
+                        const marker = markers[i];
+                        const xPos = xScale.getPixelForValue(marker.x);
+                        if (xPos < chartArea.left || xPos > chartArea.right) {
+                            continue;
+                        }
+
+                        ctx.strokeStyle = marker.color;
+                        ctx.lineWidth = 1.5;
+                        ctx.setLineDash([4, 4]);
+                        ctx.beginPath();
+                        ctx.moveTo(xPos, chartArea.top);
+                        ctx.lineTo(xPos, chartArea.bottom);
+                        ctx.stroke();
+
+                        ctx.setLineDash([]);
+                        ctx.fillStyle = marker.color;
+                        const labelY = chartArea.top + 11 + (i % 2) * 12;
+                        ctx.fillText(marker.label, xPos, labelY);
+                    }
+                    ctx.restore();
+                },
+            };
+
             function renderAdvantageChart(
                 canvasId,
                 label,
@@ -460,6 +813,7 @@
                 metricKey,
                 suffix = "",
                 frameIntervalMs = 60000,
+                markers = [],
             ) {
                 const gapThresholdMinutes = (frameIntervalMs / 60000) * 1.5;
                 const hasMissingInterval = frames.some(
@@ -480,6 +834,7 @@
                 const ctx = document.getElementById(canvasId).getContext("2d");
                 charts[canvasId] = new Chart(ctx, {
                     type: "line",
+                    plugins: [verticalMarkersPlugin],
                     data: {
                         datasets: [
                             {
@@ -537,6 +892,7 @@
                         },
                         plugins: {
                             legend: { display: false },
+                            verticalMarkers: { markers },
                             tooltip: {
                                 callbacks: {
                                     title: (items) => {
@@ -611,7 +967,22 @@
                     matchMeta.textContent = `${data.matchId} • ${roleName}: ${data.player} vs ${data.opponent} • Deaths: ${deathTimes || "None"}`;
 
                     const frameInterval = data.frameInterval || 60000;
+                    const goldMarkers = [
+                        ...(data.itemProgression?.player?.completedItems || []).map(
+                            (item, idx) => ({
+                                x: item.timestamp / 60000,
+                                label: `Item ${idx + 1}`,
+                                color: "#22c55e",
+                            }),
+                        ),
+                        ...(data.deaths || []).map((death) => ({
+                            x: death.timestamp / 60000,
+                            label: "Death",
+                            color: "#ef4444",
+                        })),
+                    ];
                     updatePlayerCard(data);
+                    renderItemProgression(data);
                     renderAdvantageChart(
                         "goldChart",
                         "Gold Advantage",
@@ -619,6 +990,7 @@
                         "gold",
                         "g",
                         frameInterval,
+                        goldMarkers,
                     );
                     renderAdvantageChart(
                         "xpChart",

@@ -53,6 +53,12 @@ function createTestServer() {
                     victimId: 1,
                     assistingParticipantIds: [],
                 }),
+                {
+                    type: "ITEM_PURCHASED",
+                    timestamp: 550000,
+                    participantId: 1,
+                    itemId: 3068,
+                },
             ],
             600000,
             {
@@ -86,6 +92,24 @@ function createTestServer() {
             return { match, timeline };
         },
         loadDashboardHtml: async () => "<!doctype html><html><body>Dashboard</body></html>",
+        getItemMetadata: async () => ({
+            patch: "15.1.1",
+            items: new Map([
+                [
+                    3068,
+                    {
+                        id: 3068,
+                        name: "Sunfire Aegis",
+                        goldTotal: 2700,
+                        from: [6660],
+                        into: [],
+                        tags: ["Armor", "Health"],
+                        image: "3068.png",
+                        patch: "15.1.1",
+                    },
+                ],
+            ]),
+        }),
     });
 }
 
@@ -172,11 +196,23 @@ describe("createDashboardServer", () => {
                 assists: number;
                 level: number;
             }>;
+            itemProgression: {
+                player: { completedItems: Array<{ itemId: number; itemName: string | null }> };
+            };
+            inventoryTimeline: Array<{
+                items: Array<{ itemId: number; count: number }>;
+            }>;
             frames: Array<{ gold: { difference: number } }>;
         };
         expect(body.player).toBe("Shen");
         expect(body.opponent).toBe("Gangplank");
         expect(body.frames[0]?.gold.difference).toBe(-1100);
+        expect(body.itemProgression.player.completedItems[0]).toEqual(
+            expect.objectContaining({ itemId: 3068, itemName: "Sunfire Aegis" }),
+        );
+        expect(body.inventoryTimeline[0]?.items).toEqual([
+            expect.objectContaining({ itemId: 3068, count: 1 }),
+        ]);
         expect(body.playerProfile.finalKda).toEqual({
             kills: 5,
             deaths: 3,

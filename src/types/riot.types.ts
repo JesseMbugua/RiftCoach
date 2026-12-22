@@ -54,6 +54,9 @@ export interface TimelineEvent {
     assistingParticipantIds?: number[];
     participantId?: number;
     itemId?: number;
+    beforeId?: number;
+    afterId?: number;
+    goldGain?: number;
     position?: Position;
 }
 
