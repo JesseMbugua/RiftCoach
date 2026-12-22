@@ -324,6 +324,26 @@ describe("analyzeLaneItemProgression", () => {
         expect(report.firstLegendaryItemDiffMs).toBe(-180000); // Legendary at 14:00 vs 11:00 (3m behind!)
     });
 
+    it("removes completed-item milestones on beforeId=0, afterId=0 undo so progression matches inventory", () => {
+        const metadata = createTestMetadata();
+        const veigar = createParticipant({ puuid: "puuid-veigar", participantId: 3, championName: "Veigar", teamId: 100, teamPosition: "MIDDLE" });
+        const anivia = createParticipant({ puuid: "puuid-anivia", participantId: 8, championName: "Anivia", teamId: 200, teamPosition: "MIDDLE" });
+        const match = createMatch([veigar, anivia]);
+        const timeline = createTimeline([
+            createTimelineFrame([
+                { type: "ITEM_PURCHASED", timestamp: 600000, participantId: 3, itemId: 2503 },
+                { type: "ITEM_UNDO", timestamp: 602000, participantId: 3, beforeId: 0, afterId: 0 },
+            ]),
+        ]);
+
+        const report = analyzeLaneItemProgression(match, timeline, "puuid-veigar", metadata, "16.23.1");
+        const inventory = reconstructInventoryAt(timeline, 3, 605000, metadata);
+
+        expect(inventory).toEqual([]);
+        expect(report.player.completedItems).toEqual([]);
+        expect(report.player.firstLegendaryItem).toBeNull();
+    });
+
     it("throws on mismatched matchId between match and timeline", () => {
         const veigar = createParticipant({ puuid: "puuid-veigar", participantId: 3, teamId: 100, teamPosition: "MIDDLE" });
         const anivia = createParticipant({ puuid: "puuid-anivia", participantId: 8, teamId: 200, teamPosition: "MIDDLE" });

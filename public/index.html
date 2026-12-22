@@ -678,7 +678,10 @@
                             ? "Item metadata unavailable"
                             : "First legendary N/A";
                     firstItemTimingPillEl.className = "timing-pill";
-                } else if (prog.firstLegendaryItemDiffMs >= 0) {
+                } else if (prog.firstLegendaryItemDiffMs === 0) {
+                    firstItemTimingPillEl.textContent = "Same timing";
+                    firstItemTimingPillEl.className = "timing-pill";
+                } else if (prog.firstLegendaryItemDiffMs > 0) {
                     firstItemTimingPillEl.textContent = `First legendary +${formatDiffDuration(prog.firstLegendaryItemDiffMs)} earlier`;
                     firstItemTimingPillEl.className = "timing-pill ahead";
                 } else {

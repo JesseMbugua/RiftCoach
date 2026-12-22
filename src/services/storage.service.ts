@@ -26,11 +26,14 @@ export async function loadMatch(matchId: string): Promise<StoredMatch> {
     };
 }
 
-async function isValidMatchDirectory(matchId: string): Promise<boolean> {
+async function isValidMatchDirectory(
+    baseDir: string,
+    matchId: string,
+): Promise<boolean> {
     try {
         await Promise.all([
-            access(join("data", matchId, "match.json")),
-            access(join("data", matchId, "timeline.json")),
+            access(join(baseDir, matchId, "match.json")),
+            access(join(baseDir, matchId, "timeline.json")),
         ]);
         return true;
     } catch {
@@ -38,9 +41,11 @@ async function isValidMatchDirectory(matchId: string): Promise<boolean> {
     }
 }
 
-export async function listStoredMatches(): Promise<string[]> {
+export async function listStoredMatches(
+    baseDir: string = "data",
+): Promise<string[]> {
     try {
-        const entries = await readdir("data", { withFileTypes: true });
+        const entries = await readdir(baseDir, { withFileTypes: true });
         const candidateDirs = entries
             .filter((entry) => entry.isDirectory())
             .map((entry) => entry.name);
@@ -48,7 +53,7 @@ export async function listStoredMatches(): Promise<string[]> {
         const validity = await Promise.all(
             candidateDirs.map(async (dir) => ({
                 dir,
-                valid: await isValidMatchDirectory(dir),
+                valid: await isValidMatchDirectory(baseDir, dir),
             })),
         );
 

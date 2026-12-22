@@ -7,18 +7,26 @@ export interface ItemMetadataResult {
     items: ItemMetadataMap;
 }
 
+export interface VersionsCache {
+    value: string[] | null;
+    fetchedAt: number;
+}
+
 export interface ItemMetadataProviderDeps {
     fetchImpl: typeof fetch;
     readDiskCache: (patch: string) => Promise<string | null>;
     writeDiskCache: (patch: string, content: string) => Promise<void>;
     memoryCache: Map<string, ItemMetadataMap>;
-    versionsCache: { value: string[] | null };
+    versionsCache: VersionsCache;
     inFlightRequests: Map<string, Promise<ItemMetadataResult | null>>;
+    versionsTtlMs?: number;
+    now?: () => number;
 }
 
 const DDRAGON_BASE = "https://ddragon.leagueoflegends.com";
+const DEFAULT_VERSIONS_TTL_MS = 60 * 60 * 1000; // 1 hour
 const DEFAULT_MEMORY_CACHE = new Map<string, ItemMetadataMap>();
-const DEFAULT_VERSIONS_CACHE: { value: string[] | null } = { value: null };
+const DEFAULT_VERSIONS_CACHE: VersionsCache = { value: null, fetchedAt: 0 };
 const DEFAULT_IN_FLIGHT = new Map<string, Promise<ItemMetadataResult | null>>();
 
 function getDiskCachePath(patch: string): string {
@@ -143,13 +151,18 @@ export function parseDDragonItems(
 async function getAvailableVersions(
     deps: ItemMetadataProviderDeps,
 ): Promise<string[] | undefined> {
-    if (deps.versionsCache.value) {
+    const now = (deps.now ?? Date.now)();
+    const ttlMs = deps.versionsTtlMs ?? DEFAULT_VERSIONS_TTL_MS;
+    if (
+        deps.versionsCache.value &&
+        now - deps.versionsCache.fetchedAt < ttlMs
+    ) {
         return deps.versionsCache.value;
     }
 
     try {
         const res = await deps.fetchImpl(`${DDRAGON_BASE}/api/versions.json`);
-        if (!res.ok) return undefined;
+        if (!res.ok) return deps.versionsCache.value ?? undefined;
         const versions: unknown = await res.json();
         if (
             Array.isArray(versions) &&
@@ -157,13 +170,14 @@ async function getAvailableVersions(
             versions.every((v) => typeof v === "string")
         ) {
             deps.versionsCache.value = versions;
+            deps.versionsCache.fetchedAt = now;
             return versions;
         }
     } catch {
-        return undefined;
+        return deps.versionsCache.value ?? undefined;
     }
 
-    return undefined;
+    return deps.versionsCache.value ?? undefined;
 }
 
 async function loadPatchMetadataUncached(
@@ -230,8 +244,8 @@ async function loadPatchMetadataUncached(
 }
 
 /**
- * Loads patch-specific item metadata using a two-tier immutable cache (memory -> disk -> Data Dragon)
- * with single-flight request deduplication to prevent cache stampedes.
+ * Loads patch-specific item metadata using a two-tier patch-keyed cache (memory -> disk -> Data Dragon)
+ * exposing a ReadonlyMap contract, with single-flight request deduplication to prevent cache stampedes.
  * Returns null gracefully if a compatible patch is unavailable or cannot be validated.
  */
 export async function getItemMetadataForPatch(

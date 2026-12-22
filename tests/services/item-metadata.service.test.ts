@@ -60,7 +60,7 @@ describe("getItemMetadataForPatch", () => {
             readDiskCache,
             writeDiskCache,
             memoryCache: new Map<string, ItemMetadataMap>(),
-            versionsCache: { value: null as string[] | null },
+            versionsCache: { value: null as string[] | null, fetchedAt: 0 },
             inFlightRequests: new Map<string, Promise<ItemMetadataResult | null>>(),
         };
     }
@@ -154,5 +154,35 @@ describe("getItemMetadataForPatch", () => {
 
         const result = await getItemMetadataForPatch("16.23.840.6595", deps);
         expect(result).toBeNull();
+    });
+
+    it("refreshes versions.json after the versions cache TTL expires", async () => {
+        let currentTime = 1_000_000;
+        let versionsCalls = 0;
+        const fetchMock = vi.fn(async (input: string | URL | Request) => {
+            const url = String(input);
+            if (url.endsWith("/api/versions.json")) {
+                versionsCalls++;
+                const list = versionsCalls === 1 ? ["16.23.1"] : ["16.24.1", "16.23.1"];
+                return new Response(JSON.stringify(list), { status: 200 });
+            }
+            return new Response(SAMPLE_DDRAGON_JSON, { status: 200 });
+        });
+
+        const deps = {
+            ...createDeps(fetchMock as unknown as typeof fetch),
+            versionsTtlMs: 1000,
+            now: () => currentTime,
+        };
+
+        // Patch 16.24 not published yet at t=1_000_000
+        expect(await getItemMetadataForPatch("16.24.100.1", deps)).toBeNull();
+        expect(versionsCalls).toBe(1);
+
+        // Advance clock past TTL -> versions.json refreshes and discovers 16.24.1
+        currentTime += 2000;
+        const refreshed = await getItemMetadataForPatch("16.24.100.1", deps);
+        expect(refreshed?.patch).toBe("16.24.1");
+        expect(versionsCalls).toBe(2);
     });
 });

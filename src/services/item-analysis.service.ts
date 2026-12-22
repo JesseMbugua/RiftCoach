@@ -165,15 +165,20 @@ function popMatchingTransaction(
     return undefined;
 }
 
+interface ApplyEventResult {
+    reversedPurchaseItemId: number | null;
+}
+
 /**
- * Applies a single item event to the replay state, tracking atomic upgrade transactions
- * (same-timestamp ITEM_DESTROYED + ITEM_PURCHASED) so ITEM_UNDO accurately restores
- * consumed components (verified against real Riot EUW1 timelines).
+ * Applies a single item event to the replay state and reports if a purchase was reversed.
+ *
+ * Note: Grouping same-timestamp ITEM_DESTROYED + ITEM_PURCHASED into one atomic upgrade
+ * transaction is based on observed Riot timeline behavior (not a guaranteed Riot API contract).
  */
 function applyItemEvent(
     state: InventoryReplayState,
     event: IndexedItemEvent,
-): void {
+): ApplyEventResult {
     if (
         state.pendingDestroyedTimestamp !== null &&
         event.timestamp !== state.pendingDestroyedTimestamp
@@ -192,7 +197,7 @@ function applyItemEvent(
             if (event.itemId > 0) {
                 state.pendingDestroyedIds.push(event.itemId);
             }
-            break;
+            return { reversedPurchaseItemId: null };
 
         case "ITEM_PURCHASED": {
             addItemCount(state.inventory, event.itemId);
@@ -208,7 +213,7 @@ function applyItemEvent(
                 itemId: event.itemId,
                 destroyedIds,
             });
-            break;
+            return { reversedPurchaseItemId: null };
         }
 
         case "ITEM_SOLD":
@@ -219,14 +224,16 @@ function applyItemEvent(
                 itemId: event.itemId,
                 destroyedIds: [],
             });
-            break;
+            return { reversedPurchaseItemId: null };
 
         case "ITEM_UNDO": {
             const beforeId = event.beforeId ?? 0;
             const afterId = event.afterId ?? 0;
+            let reversedPurchaseItemId: number | null = null;
 
             if (beforeId > 0) {
                 removeItemCount(state.inventory, beforeId);
+                reversedPurchaseItemId = beforeId;
                 const tx = popMatchingTransaction(
                     state.undoStack,
                     "PURCHASE",
@@ -244,11 +251,12 @@ function applyItemEvent(
                 popMatchingTransaction(state.undoStack, "SALE", afterId);
             }
 
-            // Riot emits beforeId=0, afterId=0 on certain boot/upgrade undos; reverse last transaction.
+            // Observed Riot behavior: certain upgrade undos emit beforeId=0, afterId=0; reverse last transaction.
             if (beforeId === 0 && afterId === 0 && state.undoStack.length > 0) {
                 const lastTx = state.undoStack.pop()!;
                 if (lastTx.kind === "PURCHASE") {
                     removeItemCount(state.inventory, lastTx.itemId);
+                    reversedPurchaseItemId = lastTx.itemId;
                     for (const restoredId of lastTx.destroyedIds) {
                         addItemCount(state.inventory, restoredId);
                     }
@@ -256,7 +264,7 @@ function applyItemEvent(
                     addItemCount(state.inventory, lastTx.itemId);
                 }
             }
-            break;
+            return { reversedPurchaseItemId };
         }
     }
 }
@@ -355,10 +363,12 @@ function buildPlayerItemProgression(
     metadata: ItemMetadataMap,
 ): PlayerItemProgression {
     const orderedEvents = extractOrderedItemEvents(timeline, participantId);
+    const replayState = createReplayState();
     const analyzedEvents: AnalyzedItemEvent[] = [];
     const completedItems: CompletedItemMilestone[] = [];
 
     for (const event of orderedEvents) {
+        const { reversedPurchaseItemId } = applyItemEvent(replayState, event);
         const meta = metadata.get(event.itemId);
         const category = classifyItem(meta);
         const completed =
@@ -393,13 +403,9 @@ function buildPlayerItemProgression(
                 goldTotal: meta?.goldTotal ?? null,
                 category,
             });
-        } else if (
-            event.type === "ITEM_UNDO" &&
-            event.beforeId &&
-            event.beforeId > 0
-        ) {
+        } else if (reversedPurchaseItemId !== null) {
             for (let i = completedItems.length - 1; i >= 0; i--) {
-                if (completedItems[i]!.itemId === event.beforeId) {
+                if (completedItems[i]!.itemId === reversedPurchaseItemId) {
                     completedItems.splice(i, 1);
                     break;
                 }
