@@ -11,17 +11,25 @@ import {
     InvalidPlayerIdentifierError,
     PlayerNotFoundError,
     analyzeLaneDifferential,
+    analyzeLaneItemProgression,
     analyzePlayerDeaths,
     computeKdaTimeline,
+    reconstructInventoryTimeline,
     resolvePlayerIdentifier,
 } from "./services/analysis.service.js";
+import {
+    getItemMetadataForPatch,
+    type ItemMetadataResult,
+} from "./services/item-metadata.service.js";
 import { listStoredMatches, loadMatch } from "./services/storage.service.js";
+import type { ItemMetadataMap } from "./types/analysis.types.js";
 import type { StoredMatch } from "./types/riot.types.js";
 
 export interface DashboardServerDeps {
     listMatches: () => Promise<string[]>;
     loadMatchById: (matchId: string) => Promise<StoredMatch>;
     loadDashboardHtml: () => Promise<string>;
+    getItemMetadata?: (gameVersion: string) => Promise<ItemMetadataResult | null>;
 }
 
 class HttpError extends Error {
@@ -196,6 +204,27 @@ export function createDashboardServer(
                     targetPlayer.participantId,
                     report.frames,
                 );
+                const metadataLoader =
+                    deps.getItemMetadata ?? getItemMetadataForPatch;
+                const metadataResult = await metadataLoader(
+                    stored.match.info.gameVersion,
+                );
+                const itemMetadata: ItemMetadataMap =
+                    metadataResult?.items ?? new Map();
+                const metadataPatch = metadataResult?.patch ?? null;
+                const itemProgression = analyzeLaneItemProgression(
+                    stored.match,
+                    stored.timeline,
+                    targetPlayer.puuid,
+                    itemMetadata,
+                    metadataPatch,
+                );
+                const inventoryTimeline = reconstructInventoryTimeline(
+                    stored.timeline,
+                    targetPlayer.participantId,
+                    report.frames,
+                    itemMetadata,
+                );
 
                 sendJson(res, 200, {
                     ...report,
@@ -215,6 +244,8 @@ export function createDashboardServer(
                     },
                     kdaTimeline,
                     deaths,
+                    itemProgression,
+                    inventoryTimeline,
                 });
                 return;
             }

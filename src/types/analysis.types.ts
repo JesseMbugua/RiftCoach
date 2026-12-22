@@ -40,3 +40,76 @@ export interface KdaTimelinePoint {
     assists: number;
     level: number | null;
 }
+
+export interface ItemMetadata {
+    id: number;
+    name: string;
+    goldTotal: number;
+    from: number[];
+    into: number[];
+    tags: string[];
+    image: string;
+    patch: string;
+}
+
+export type ItemMetadataMap = ReadonlyMap<number, ItemMetadata>;
+
+export type ItemEventType =
+    | "ITEM_PURCHASED"
+    | "ITEM_SOLD"
+    | "ITEM_DESTROYED"
+    | "ITEM_UNDO";
+
+export interface AnalyzedItemEvent {
+    timestamp: number;
+    gameTime: string;
+    participantId: number;
+    itemId: number;
+    itemName: string | null;
+    image: string | null;
+    eventType: ItemEventType;
+    isCompletedItem: boolean;
+    beforeId?: number;
+    afterId?: number;
+}
+
+export interface CompletedItemMilestone {
+    timestamp: number;
+    gameTime: string;
+    itemId: number;
+    itemName: string | null;
+    image: string | null;
+    goldTotal: number | null;
+}
+
+export interface InventoryItemEntry {
+    itemId: number;
+    count: number;
+    itemName: string | null;
+    image: string | null;
+    isCompletedItem: boolean;
+}
+
+export interface InventorySnapshot {
+    timestamp: number;
+    gameTime: string;
+    items: InventoryItemEntry[];
+}
+
+export interface PlayerItemProgression {
+    participantId: number;
+    championName: string;
+    events: AnalyzedItemEvent[];
+    completedItems: CompletedItemMilestone[];
+    firstCompletedItem: CompletedItemMilestone | null;
+}
+
+export interface LaneItemAnalysisReport {
+    matchId: string;
+    gameVersion: string;
+    metadataPatch: string | null;
+    teamPosition: string;
+    player: PlayerItemProgression;
+    opponent: PlayerItemProgression;
+    firstCompletedItemDiffMs: number | null;
+}

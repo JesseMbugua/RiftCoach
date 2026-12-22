@@ -9,10 +9,25 @@ export {
 export { analyzePlayerDeaths } from "./death-analysis.service.js";
 export { analyzeLaneDifferential } from "./lane-differential.service.js";
 export { computeKdaTimeline } from "./kda-timeline.service.js";
+export {
+    analyzeLaneItemProgression,
+    isCompletedItem,
+    reconstructInventoryAt,
+    reconstructInventoryTimeline,
+} from "./item-analysis.service.js";
 export type {
+    AnalyzedItemEvent,
+    CompletedItemMilestone,
+    InventoryItemEntry,
+    InventorySnapshot,
+    ItemEventType,
+    ItemMetadata,
+    ItemMetadataMap,
     KdaTimelinePoint,
     LaneDifferentialFrame,
     LaneDifferentialReport,
+    LaneItemAnalysisReport,
     MetricComparison,
     PlayerDeath,
+    PlayerItemProgression,
 } from "../types/analysis.types.js";
