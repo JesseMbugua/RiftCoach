@@ -11,6 +11,7 @@ export { analyzeLaneDifferential } from "./lane-differential.service.js";
 export { computeKdaTimeline } from "./kda-timeline.service.js";
 export {
     analyzeLaneItemProgression,
+    classifyItem,
     isCompletedItem,
     reconstructInventoryAt,
     reconstructInventoryTimeline,
@@ -20,6 +21,7 @@ export type {
     CompletedItemMilestone,
     InventoryItemEntry,
     InventorySnapshot,
+    ItemCategory,
     ItemEventType,
     ItemMetadata,
     ItemMetadataMap,

@@ -2,19 +2,6 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { ItemMetadata, ItemMetadataMap } from "../types/analysis.types.js";
 
-interface RawDDragonItem {
-    name?: string;
-    gold?: { total?: number };
-    from?: string[];
-    into?: string[];
-    tags?: string[];
-    image?: { full?: string };
-}
-
-interface RawDDragonItemResponse {
-    data?: Record<string, RawDDragonItem>;
-}
-
 export interface ItemMetadataResult {
     patch: string;
     items: ItemMetadataMap;
@@ -26,14 +13,16 @@ export interface ItemMetadataProviderDeps {
     writeDiskCache: (patch: string, content: string) => Promise<void>;
     memoryCache: Map<string, ItemMetadataMap>;
     versionsCache: { value: string[] | null };
+    inFlightRequests: Map<string, Promise<ItemMetadataResult | null>>;
 }
 
 const DDRAGON_BASE = "https://ddragon.leagueoflegends.com";
 const DEFAULT_MEMORY_CACHE = new Map<string, ItemMetadataMap>();
 const DEFAULT_VERSIONS_CACHE: { value: string[] | null } = { value: null };
+const DEFAULT_IN_FLIGHT = new Map<string, Promise<ItemMetadataResult | null>>();
 
 function getDiskCachePath(patch: string): string {
-    return join("data", "ddragon", patch, "item.json");
+    return join("cache", "ddragon", patch, "item.json");
 }
 
 async function defaultReadDiskCache(patch: string): Promise<string | null> {
@@ -53,63 +42,99 @@ async function defaultWriteDiskCache(
     await writeFile(filePath, content, "utf8");
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseNumericIdArray(value: unknown): number[] {
+    if (!Array.isArray(value)) return [];
+    return value.map(Number).filter((n) => Number.isInteger(n) && n > 0);
+}
+
+function parseStringArray(value: unknown): string[] {
+    if (!Array.isArray(value)) return [];
+    return value.filter((v): v is string => typeof v === "string");
+}
+
 /**
  * Extracts major.minor from a Riot match gameVersion (e.g. "16.23.840.6595" -> "16.23.1")
- * and matches against available Data Dragon versions when provided.
+ * and matches strictly against available Data Dragon versions when provided.
+ * Returns null if no patch-compatible version exists (never silently falls back to a different patch).
  */
 export function resolveDDragonPatch(
     gameVersion: string,
     availableVersions?: string[],
-): string {
+): string | null {
     const parts = gameVersion.split(".");
     const major = parts[0];
     const minor = parts[1];
 
-    if (!major || !minor) {
-        return availableVersions?.[0] ?? "15.1.1";
+    if (!major || !minor || !/^\d+$/.test(major) || !/^\d+$/.test(minor)) {
+        return null;
     }
 
     const prefix = `${major}.${minor}.`;
-    if (availableVersions && availableVersions.length > 0) {
-        const exactMatch = availableVersions.find((v) => v.startsWith(prefix));
-        if (exactMatch) {
-            return exactMatch;
-        }
-        return availableVersions[0]!;
+    if (availableVersions) {
+        return availableVersions.find((v) => v.startsWith(prefix)) ?? null;
     }
 
     return `${major}.${minor}.1`;
 }
 
+/**
+ * Validates and parses a Data Dragon item.json payload.
+ * Throws if the payload is missing a valid non-empty `data` map so invalid responses are never cached.
+ */
 export function parseDDragonItems(
     rawJson: string,
     patch: string,
 ): ItemMetadataMap {
-    const parsed: RawDDragonItemResponse = JSON.parse(rawJson);
-    const items = new Map<number, ItemMetadata>();
-
-    if (!parsed.data) {
-        return items;
+    const parsed: unknown = JSON.parse(rawJson);
+    if (!isPlainRecord(parsed) || !isPlainRecord(parsed.data)) {
+        throw new Error("Invalid Data Dragon item payload: missing data object");
     }
 
-    for (const [idStr, entry] of Object.entries(parsed.data)) {
+    const items = new Map<number, ItemMetadata>();
+
+    for (const [idStr, rawEntry] of Object.entries(parsed.data)) {
         const id = Number(idStr);
-        if (!Number.isInteger(id)) continue;
+        if (!Number.isInteger(id) || id <= 0 || !isPlainRecord(rawEntry)) {
+            continue;
+        }
+
+        const name = rawEntry.name;
+        const gold = rawEntry.gold;
+        const goldTotal = isPlainRecord(gold) ? gold.total : undefined;
+        if (
+            typeof name !== "string" ||
+            name.trim().length === 0 ||
+            typeof goldTotal !== "number" ||
+            !Number.isFinite(goldTotal) ||
+            goldTotal < 0
+        ) {
+            continue;
+        }
+
+        const imageObj = rawEntry.image;
+        const imageFull =
+            isPlainRecord(imageObj) && typeof imageObj.full === "string"
+                ? imageObj.full
+                : `${id}.png`;
 
         items.set(id, {
             id,
-            name: entry.name ?? `Item ${id}`,
-            goldTotal: entry.gold?.total ?? 0,
-            from: (entry.from ?? [])
-                .map(Number)
-                .filter((n) => Number.isInteger(n)),
-            into: (entry.into ?? [])
-                .map(Number)
-                .filter((n) => Number.isInteger(n)),
-            tags: entry.tags ?? [],
-            image: entry.image?.full ?? `${id}.png`,
+            name,
+            goldTotal,
+            from: parseNumericIdArray(rawEntry.from),
+            into: parseNumericIdArray(rawEntry.into),
+            tags: parseStringArray(rawEntry.tags),
+            image: imageFull,
             patch,
         });
+    }
+
+    if (items.size === 0) {
+        throw new Error("Invalid Data Dragon item payload: no valid items found");
     }
 
     return items;
@@ -125,8 +150,12 @@ async function getAvailableVersions(
     try {
         const res = await deps.fetchImpl(`${DDRAGON_BASE}/api/versions.json`);
         if (!res.ok) return undefined;
-        const versions = (await res.json()) as string[];
-        if (Array.isArray(versions) && versions.length > 0) {
+        const versions: unknown = await res.json();
+        if (
+            Array.isArray(versions) &&
+            versions.length > 0 &&
+            versions.every((v) => typeof v === "string")
+        ) {
             deps.versionsCache.value = versions;
             return versions;
         }
@@ -137,27 +166,11 @@ async function getAvailableVersions(
     return undefined;
 }
 
-/**
- * Loads patch-specific item metadata using a two-tier immutable cache (memory -> disk -> Data Dragon).
- * Returns null gracefully if metadata cannot be loaded (e.g. offline without a local disk cache).
- */
-export async function getItemMetadataForPatch(
+async function loadPatchMetadataUncached(
     gameVersion: string,
-    deps: ItemMetadataProviderDeps = {
-        fetchImpl: fetch,
-        readDiskCache: defaultReadDiskCache,
-        writeDiskCache: defaultWriteDiskCache,
-        memoryCache: DEFAULT_MEMORY_CACHE,
-        versionsCache: DEFAULT_VERSIONS_CACHE,
-    },
+    candidatePatch: string,
+    deps: ItemMetadataProviderDeps,
 ): Promise<ItemMetadataResult | null> {
-    const candidatePatch = resolveDDragonPatch(gameVersion);
-
-    const memHit = deps.memoryCache.get(candidatePatch);
-    if (memHit) {
-        return { patch: candidatePatch, items: memHit };
-    }
-
     const diskHit = await deps.readDiskCache(candidatePatch);
     if (diskHit !== null) {
         try {
@@ -171,6 +184,9 @@ export async function getItemMetadataForPatch(
 
     const versions = await getAvailableVersions(deps);
     const resolvedPatch = resolveDDragonPatch(gameVersion, versions);
+    if (!resolvedPatch) {
+        return null;
+    }
 
     const resolvedMemHit = deps.memoryCache.get(resolvedPatch);
     if (resolvedMemHit) {
@@ -211,4 +227,47 @@ export async function getItemMetadataForPatch(
     } catch {
         return null;
     }
+}
+
+/**
+ * Loads patch-specific item metadata using a two-tier immutable cache (memory -> disk -> Data Dragon)
+ * with single-flight request deduplication to prevent cache stampedes.
+ * Returns null gracefully if a compatible patch is unavailable or cannot be validated.
+ */
+export async function getItemMetadataForPatch(
+    gameVersion: string,
+    deps: ItemMetadataProviderDeps = {
+        fetchImpl: fetch,
+        readDiskCache: defaultReadDiskCache,
+        writeDiskCache: defaultWriteDiskCache,
+        memoryCache: DEFAULT_MEMORY_CACHE,
+        versionsCache: DEFAULT_VERSIONS_CACHE,
+        inFlightRequests: DEFAULT_IN_FLIGHT,
+    },
+): Promise<ItemMetadataResult | null> {
+    const candidatePatch = resolveDDragonPatch(gameVersion);
+    if (!candidatePatch) {
+        return null;
+    }
+
+    const memHit = deps.memoryCache.get(candidatePatch);
+    if (memHit) {
+        return { patch: candidatePatch, items: memHit };
+    }
+
+    const existingInFlight = deps.inFlightRequests.get(candidatePatch);
+    if (existingInFlight) {
+        return existingInFlight;
+    }
+
+    const requestPromise = loadPatchMetadataUncached(
+        gameVersion,
+        candidatePatch,
+        deps,
+    ).finally(() => {
+        deps.inFlightRequests.delete(candidatePatch);
+    });
+
+    deps.inFlightRequests.set(candidatePatch, requestPromise);
+    return requestPromise;
 }

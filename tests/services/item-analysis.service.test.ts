@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     analyzeLaneItemProgression,
+    classifyItem,
     isCompletedItem,
     reconstructInventoryAt,
     reconstructInventoryTimeline,
@@ -88,17 +89,23 @@ function createTestMetadata(): ItemMetadataMap {
     return new Map(entries.map((item) => [item.id, item]));
 }
 
-describe("isCompletedItem", () => {
-    it("classifies legendaries and tier-2 boots as completed, excluding components, consumables, trinkets, and unknown items", () => {
+describe("classifyItem and isCompletedItem", () => {
+    it("separates legendary, boots, component, consumable, trinket, and unknown categories", () => {
         const metadata = createTestMetadata();
-        expect(isCompletedItem(metadata.get(2503))).toBe(true); // Legendary with Ornn into
-        expect(isCompletedItem(metadata.get(6657))).toBe(true); // Legendary with empty into
-        expect(isCompletedItem(metadata.get(3020))).toBe(true); // Tier-2 boots
-        expect(isCompletedItem(metadata.get(3802))).toBe(false); // Epic component (<2000g, has into)
-        expect(isCompletedItem(metadata.get(1052))).toBe(false); // Basic component
-        expect(isCompletedItem(metadata.get(2003))).toBe(false); // Consumable
-        expect(isCompletedItem(metadata.get(3340))).toBe(false); // Trinket
-        expect(isCompletedItem(undefined)).toBe(false); // Unknown
+        expect(classifyItem(metadata.get(2503))).toBe("legendary");
+        expect(classifyItem(metadata.get(6657))).toBe("legendary");
+        expect(classifyItem(metadata.get(3020))).toBe("boots");
+        expect(classifyItem(metadata.get(3802))).toBe("component");
+        expect(classifyItem(metadata.get(1052))).toBe("component");
+        expect(classifyItem(metadata.get(2003))).toBe("consumable");
+        expect(classifyItem(metadata.get(3340))).toBe("trinket");
+        expect(classifyItem(undefined)).toBe("unknown");
+
+        expect(isCompletedItem(metadata.get(2503))).toBe(true);
+        expect(isCompletedItem(metadata.get(3020))).toBe(true);
+        expect(isCompletedItem(metadata.get(3802))).toBe(false);
+        expect(isCompletedItem(metadata.get(2003))).toBe(false);
+        expect(isCompletedItem(undefined)).toBe(false);
     });
 });
 
@@ -113,9 +120,11 @@ describe("reconstructInventoryAt", () => {
                 { type: "ITEM_PURCHASED", timestamp: 255000, participantId: 1, itemId: 1052 },
                 { type: "ITEM_DESTROYED", timestamp: 632000, participantId: 1, itemId: 1052 },
                 { type: "ITEM_PURCHASED", timestamp: 632000, participantId: 1, itemId: 2503 },
-                // Player undoes Blackfire Torch and restores Amplifying Tome at 10:34
+                // Player undoes Blackfire Torch upgrade at 10:34 (real Riot emits single ITEM_UNDO with beforeId=2503, afterId=0)
                 { type: "ITEM_UNDO", timestamp: 634000, participantId: 1, beforeId: 2503, afterId: 0 },
-                { type: "ITEM_UNDO", timestamp: 634000, participantId: 1, beforeId: 0, afterId: 1052 },
+                // Player sells Health Potion and immediately undoes the sale
+                { type: "ITEM_SOLD", timestamp: 640000, participantId: 1, itemId: 2003 },
+                { type: "ITEM_UNDO", timestamp: 641000, participantId: 1, beforeId: 0, afterId: 2003 },
                 // Later buys Sorcerer's Shoes
                 { type: "ITEM_PURCHASED", timestamp: 800000, participantId: 1, itemId: 3020 },
             ]),
@@ -132,6 +141,47 @@ describe("reconstructInventoryAt", () => {
         expect(atDeath).toEqual([
             expect.objectContaining({ itemId: 1052, count: 1, itemName: "Amplifying Tome" }),
             expect.objectContaining({ itemId: 2003, count: 1, itemName: "Health Potion" }),
+        ]);
+    });
+
+    it("restores consumed components when an upgrade purchase is undone without separate restore events (real Riot behavior)", () => {
+        const metadata = createTestMetadata();
+        // Mirrors real EUW1_8053663801 p=2 sequence: component destroyed + upgrade bought at same timestamp,
+        // followed by a single ITEM_UNDO(beforeId=upgrade, afterId=0) with NO component restore event.
+        const timeline = createTimeline([
+            createTimelineFrame([
+                { type: "ITEM_PURCHASED", timestamp: 100000, participantId: 1, itemId: 1052 },
+                { type: "ITEM_DESTROYED", timestamp: 200000, participantId: 1, itemId: 1052 },
+                { type: "ITEM_PURCHASED", timestamp: 200000, participantId: 1, itemId: 3802 },
+                { type: "ITEM_UNDO", timestamp: 202000, participantId: 1, beforeId: 3802, afterId: 0 },
+            ]),
+        ]);
+
+        const inventory = reconstructInventoryAt(timeline, 1, 205000, metadata);
+        expect(inventory).toEqual([
+            expect.objectContaining({
+                itemId: 1052,
+                count: 1,
+                itemName: "Amplifying Tome",
+            }),
+        ]);
+    });
+
+    it("handles Riot beforeId=0, afterId=0 upgrade undo by reversing the last shop transaction", () => {
+        const metadata = createTestMetadata();
+        // Mirrors real EUW1_8073887082 p=8 sequence at t=900192.
+        const timeline = createTimeline([
+            createTimelineFrame([
+                { type: "ITEM_PURCHASED", timestamp: 100000, participantId: 1, itemId: 1052 },
+                { type: "ITEM_DESTROYED", timestamp: 300000, participantId: 1, itemId: 1052 },
+                { type: "ITEM_PURCHASED", timestamp: 300000, participantId: 1, itemId: 3020 },
+                { type: "ITEM_UNDO", timestamp: 302000, participantId: 1, beforeId: 0, afterId: 0 },
+            ]),
+        ]);
+
+        const inventory = reconstructInventoryAt(timeline, 1, 305000, metadata);
+        expect(inventory).toEqual([
+            expect.objectContaining({ itemId: 1052, count: 1 }),
         ]);
     });
 
@@ -152,6 +202,7 @@ describe("reconstructInventoryAt", () => {
                 count: 1,
                 itemName: null,
                 image: null,
+                category: "unknown",
                 isCompletedItem: false,
             },
         ]);
@@ -247,8 +298,30 @@ describe("analyzeLaneItemProgression", () => {
             }),
         );
         expect(report.firstCompletedItemDiffMs).toBe(102000);
+        expect(report.firstLegendaryItemDiffMs).toBe(102000);
         expect(match).toEqual(matchSnapshot);
         expect(timeline).toEqual(timelineSnapshot);
+    });
+
+    it("distinguishes first legendary timing from earlier tier-2 boots", () => {
+        const metadata = createTestMetadata();
+        const veigar = createParticipant({ puuid: "puuid-veigar", participantId: 3, championName: "Veigar", teamId: 100, teamPosition: "MIDDLE" });
+        const anivia = createParticipant({ puuid: "puuid-anivia", participantId: 8, championName: "Anivia", teamId: 200, teamPosition: "MIDDLE" });
+        const match = createMatch([veigar, anivia]);
+        const timeline = createTimeline([
+            createTimelineFrame([
+                // Player A finishes Tier-2 boots at 07:00 (420000), Legendary at 14:00 (840000)
+                { type: "ITEM_PURCHASED", timestamp: 420000, participantId: 3, itemId: 3020 },
+                { type: "ITEM_PURCHASED", timestamp: 840000, participantId: 3, itemId: 2503 },
+                // Player B finishes Legendary at 11:00 (660000), Tier-2 boots at 13:00 (780000)
+                { type: "ITEM_PURCHASED", timestamp: 660000, participantId: 8, itemId: 6657 },
+                { type: "ITEM_PURCHASED", timestamp: 780000, participantId: 8, itemId: 3020 },
+            ]),
+        ]);
+
+        const report = analyzeLaneItemProgression(match, timeline, "puuid-veigar", metadata, "16.23.1");
+        expect(report.firstCompletedItemDiffMs).toBe(240000); // Boots at 07:00 vs Legendary at 11:00
+        expect(report.firstLegendaryItemDiffMs).toBe(-180000); // Legendary at 14:00 vs 11:00 (3m behind!)
     });
 
     it("throws on mismatched matchId between match and timeline", () => {
