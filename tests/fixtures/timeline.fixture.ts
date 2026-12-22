@@ -1,8 +1,25 @@
 import type {
     MatchTimeline,
+    ParticipantFrame,
     TimelineEvent,
     TimelineFrame,
 } from "../../src/types/riot.types.js";
+
+export function createParticipantFrame(
+    overrides: Partial<ParticipantFrame> = {},
+): ParticipantFrame {
+    return {
+        participantId: 1,
+        currentGold: 500,
+        totalGold: 500,
+        level: 1,
+        xp: 0,
+        minionsKilled: 0,
+        jungleMinionsKilled: 0,
+        position: { x: 0, y: 0 },
+        ...overrides,
+    };
+}
 
 export function createKillEvent(
     overrides: Partial<TimelineEvent> = {},
@@ -21,11 +38,12 @@ export function createKillEvent(
 export function createTimelineFrame(
     events: TimelineEvent[] = [],
     timestamp = 60000,
+    participantFrames: Record<string, ParticipantFrame> = {},
 ): TimelineFrame {
     return {
         timestamp,
         events,
-        participantFrames: {},
+        participantFrames,
     };
 }
 
