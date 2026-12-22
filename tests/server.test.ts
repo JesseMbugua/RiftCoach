@@ -211,4 +211,29 @@ describe("createDashboardServer", () => {
         );
         expect(missingMatch.status).toBe(404);
     });
+
+    it("returns 405 for unsupported HTTP methods", async () => {
+        const baseUrl = await startServer();
+        const res = await fetch(`${baseUrl}/api/matches`, { method: "POST" });
+        expect(res.status).toBe(405);
+    });
+
+    it("returns 500 without leaking internal error details on unexpected server failures", async () => {
+        activeServer = createDashboardServer({
+            listMatches: async () => ["CORRUPT_1"],
+            loadMatchById: async () => {
+                throw new SyntaxError("Unexpected token } in JSON at /secret/path");
+            },
+            loadDashboardHtml: async () => "",
+        });
+        await new Promise<void>((resolve) => activeServer!.listen(0, resolve));
+        const address = activeServer.address() as AddressInfo;
+        const baseUrl = `http://127.0.0.1:${address.port}`;
+
+        const res = await fetch(
+            `${baseUrl}/api/matches/CORRUPT_1/lane-differential?player=puuid-shen`,
+        );
+        expect(res.status).toBe(500);
+        expect(await res.json()).toEqual({ error: "Internal server error" });
+    });
 });

@@ -305,6 +305,10 @@
 
             const charts = {};
             let currentReport = null;
+            let reportAbortController = null;
+            let reportRequestId = 0;
+            let playersAbortController = null;
+            let playersRequestId = 0;
 
             function showError(message) {
                 errorBox.textContent = message;
@@ -399,6 +403,13 @@
                 resetPointBtn.style.display = "inline-block";
             }
 
+            function formatMinutesTick(minutes) {
+                const totalSeconds = Math.max(0, Math.round(minutes * 60));
+                const mins = Math.floor(totalSeconds / 60);
+                const secs = totalSeconds % 60;
+                return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+            }
+
             function renderAdvantageChart(
                 canvasId,
                 label,
@@ -406,8 +417,10 @@
                 metricKey,
                 suffix = "",
             ) {
-                const labels = frames.map((f) => f.gameTime);
-                const values = frames.map((f) => f[metricKey].difference);
+                const points = frames.map((f) => ({
+                    x: f.timestamp / 60000,
+                    y: f[metricKey].difference,
+                }));
 
                 if (charts[canvasId]) {
                     charts[canvasId].destroy();
@@ -417,11 +430,10 @@
                 charts[canvasId] = new Chart(ctx, {
                     type: "line",
                     data: {
-                        labels,
                         datasets: [
                             {
                                 label,
-                                data: values,
+                                data: points,
                                 tension: 0.25,
                                 borderWidth: 2,
                                 pointRadius: 3,
@@ -431,6 +443,10 @@
                                         c.p1.parsed.y >= 0
                                             ? "#22c55e"
                                             : "#ef4444",
+                                    borderDash: (c) =>
+                                        c.p1.parsed.x - c.p0.parsed.x > 1.5
+                                            ? [6, 6]
+                                            : undefined,
                                 },
                                 pointBackgroundColor: (c) =>
                                     (c.parsed?.y ?? 0) >= 0
@@ -447,7 +463,11 @@
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        interaction: { mode: "index", intersect: false },
+                        interaction: {
+                            mode: "nearest",
+                            axis: "x",
+                            intersect: false,
+                        },
                         onClick: (_event, elements, chart) => {
                             if (elements && elements.length > 0) {
                                 selectFrameIndex(elements[0].index);
@@ -455,8 +475,8 @@
                             }
                             const nearest = chart.getElementsAtEventForMode(
                                 _event,
-                                "index",
-                                { intersect: false },
+                                "nearest",
+                                { axis: "x", intersect: false },
                                 true,
                             );
                             if (nearest && nearest.length > 0) {
@@ -467,6 +487,12 @@
                             legend: { display: false },
                             tooltip: {
                                 callbacks: {
+                                    title: (items) => {
+                                        const first = items[0];
+                                        if (!first) return "";
+                                        const frame = frames[first.dataIndex];
+                                        return frame ? frame.gameTime : "";
+                                    },
                                     label: (context) => {
                                         const frame = frames[context.dataIndex];
                                         const m = frame[metricKey];
@@ -479,8 +505,14 @@
                         },
                         scales: {
                             x: {
+                                type: "linear",
+                                min: 0,
                                 grid: { color: "rgba(148, 163, 184, 0.1)" },
-                                ticks: { color: "#94a3b8" },
+                                ticks: {
+                                    color: "#94a3b8",
+                                    callback: (value) =>
+                                        formatMinutesTick(Number(value)),
+                                },
                             },
                             y: {
                                 grid: {
@@ -497,101 +529,138 @@
             }
 
             async function loadReport(matchId, puuid) {
+                reportAbortController?.abort();
+                const controller = new AbortController();
+                reportAbortController = controller;
+                const requestId = ++reportRequestId;
+
                 clearError();
-                const res = await fetch(
-                    `/api/matches/${encodeURIComponent(matchId)}/lane-differential?player=${encodeURIComponent(puuid)}`,
-                );
-                const data = await res.json();
-                if (!res.ok) {
-                    showError(data.error || "Failed to load lane differential");
-                    return;
+                try {
+                    const res = await fetch(
+                        `/api/matches/${encodeURIComponent(matchId)}/lane-differential?player=${encodeURIComponent(puuid)}`,
+                        { signal: controller.signal },
+                    );
+                    const data = await res.json();
+                    if (requestId !== reportRequestId) return;
+
+                    if (!res.ok) {
+                        showError(
+                            data.error || "Failed to load lane differential",
+                        );
+                        return;
+                    }
+
+                    currentReport = data;
+                    const roleName =
+                        ROLE_LABELS[data.teamPosition] || data.teamPosition;
+                    const deathTimes = (data.deaths || [])
+                        .map((d) => d.gameTime)
+                        .join(", ");
+                    matchMeta.textContent = `${data.matchId} • ${roleName}: ${data.player} vs ${data.opponent} • Deaths: ${deathTimes || "None"}`;
+
+                    updatePlayerCard(data);
+                    renderAdvantageChart(
+                        "goldChart",
+                        "Gold Advantage",
+                        data.frames,
+                        "gold",
+                        "g",
+                    );
+                    renderAdvantageChart(
+                        "xpChart",
+                        "XP Advantage",
+                        data.frames,
+                        "xp",
+                    );
+                    renderAdvantageChart(
+                        "csChart",
+                        "CS Advantage",
+                        data.frames,
+                        "cs",
+                    );
+                } catch (err) {
+                    if (err && err.name === "AbortError") return;
+                    if (requestId === reportRequestId) {
+                        showError(
+                            err?.message || "Failed to load lane differential",
+                        );
+                    }
                 }
-
-                currentReport = data;
-                const roleName =
-                    ROLE_LABELS[data.teamPosition] || data.teamPosition;
-                const deathTimes = (data.deaths || [])
-                    .map((d) => d.gameTime)
-                    .join(", ");
-                matchMeta.textContent = `${data.matchId} • ${roleName}: ${data.player} vs ${data.opponent} • Deaths: ${deathTimes || "None"}`;
-
-                updatePlayerCard(data);
-                renderAdvantageChart(
-                    "goldChart",
-                    "Gold Advantage",
-                    data.frames,
-                    "gold",
-                    "g",
-                );
-                renderAdvantageChart(
-                    "xpChart",
-                    "XP Advantage",
-                    data.frames,
-                    "xp",
-                );
-                renderAdvantageChart(
-                    "csChart",
-                    "CS Advantage",
-                    data.frames,
-                    "cs",
-                );
             }
 
             async function loadPlayers(matchId) {
+                playersAbortController?.abort();
+                reportAbortController?.abort();
+                reportRequestId++;
+
+                const controller = new AbortController();
+                playersAbortController = controller;
+                const requestId = ++playersRequestId;
+
                 clearError();
-                const res = await fetch(
-                    `/api/matches/${encodeURIComponent(matchId)}/players`,
-                );
-                const data = await res.json();
-                if (!res.ok) {
-                    showError(data.error || "Failed to load players");
-                    return;
-                }
-
-                playerSelect.innerHTML = "";
-                const roleOrder = {
-                    TOP: 0,
-                    JUNGLE: 1,
-                    MIDDLE: 2,
-                    BOTTOM: 3,
-                    UTILITY: 4,
-                };
-                const teams = new Map();
-                for (const p of data.players) {
-                    const groupLabel =
-                        p.teamName ||
-                        (p.teamId === 100
-                            ? "Blue Team"
-                            : p.teamId === 200
-                              ? "Red Team"
-                              : `Team ${p.teamId}`);
-                    if (!teams.has(groupLabel)) {
-                        teams.set(groupLabel, []);
-                    }
-                    teams.get(groupLabel).push(p);
-                }
-
-                let firstPuuid = null;
-                for (const [teamLabel, members] of teams.entries()) {
-                    members.sort(
-                        (a, b) =>
-                            (roleOrder[a.teamPosition] ?? 99) -
-                            (roleOrder[b.teamPosition] ?? 99),
+                try {
+                    const res = await fetch(
+                        `/api/matches/${encodeURIComponent(matchId)}/players`,
+                        { signal: controller.signal },
                     );
-                    const group = document.createElement("optgroup");
-                    group.label = teamLabel;
-                    for (const p of members) {
-                        const option = document.createElement("option");
-                        option.value = p.puuid;
-                        option.textContent = `${p.riotId} (${p.championName} — ${p.roleLabel || p.teamPosition || "N/A"})`;
-                        group.appendChild(option);
-                        if (!firstPuuid) firstPuuid = p.puuid;
-                    }
-                    playerSelect.appendChild(group);
-                }
+                    const data = await res.json();
+                    if (requestId !== playersRequestId) return;
 
-                if (firstPuuid) {
-                    await loadReport(matchId, firstPuuid);
+                    if (!res.ok) {
+                        showError(data.error || "Failed to load players");
+                        return;
+                    }
+
+                    playerSelect.innerHTML = "";
+                    const roleOrder = {
+                        TOP: 0,
+                        JUNGLE: 1,
+                        MIDDLE: 2,
+                        BOTTOM: 3,
+                        UTILITY: 4,
+                    };
+                    const teams = new Map();
+                    for (const p of data.players) {
+                        const groupLabel =
+                            p.teamName ||
+                            (p.teamId === 100
+                                ? "Blue Team"
+                                : p.teamId === 200
+                                  ? "Red Team"
+                                  : `Team ${p.teamId}`);
+                        if (!teams.has(groupLabel)) {
+                            teams.set(groupLabel, []);
+                        }
+                        teams.get(groupLabel).push(p);
+                    }
+
+                    let firstPuuid = null;
+                    for (const [teamLabel, members] of teams.entries()) {
+                        members.sort(
+                            (a, b) =>
+                                (roleOrder[a.teamPosition] ?? 99) -
+                                (roleOrder[b.teamPosition] ?? 99),
+                        );
+                        const group = document.createElement("optgroup");
+                        group.label = teamLabel;
+                        for (const p of members) {
+                            const option = document.createElement("option");
+                            option.value = p.puuid;
+                            option.textContent = `${p.riotId} (${p.championName} — ${p.roleLabel || p.teamPosition || "N/A"})`;
+                            group.appendChild(option);
+                            if (!firstPuuid) firstPuuid = p.puuid;
+                        }
+                        playerSelect.appendChild(group);
+                    }
+
+                    if (firstPuuid && requestId === playersRequestId) {
+                        await loadReport(matchId, firstPuuid);
+                    }
+                } catch (err) {
+                    if (err && err.name === "AbortError") return;
+                    if (requestId === playersRequestId) {
+                        showError(err?.message || "Failed to load players");
+                    }
                 }
             }
 

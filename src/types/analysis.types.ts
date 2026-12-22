@@ -31,3 +31,12 @@ export interface LaneDifferentialReport {
     opponent: string;
     frames: LaneDifferentialFrame[];
 }
+
+export interface KdaTimelinePoint {
+    timestamp: number;
+    gameTime: string;
+    kills: number;
+    deaths: number;
+    assists: number;
+    level: number;
+}

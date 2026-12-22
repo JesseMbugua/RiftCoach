@@ -55,3 +55,20 @@ export function findLaneOpponent(
     }
     return opponent;
 }
+
+export function resolvePlayerIdentifier(
+    match: MatchDetails,
+    identifier: string,
+): Participant {
+    if (identifier.includes("#")) {
+        const [gameName, tagLine, ...extra] = identifier.split("#");
+        if (!gameName?.trim() || !tagLine?.trim() || extra.length > 0) {
+            throw new Error(
+                `Invalid Riot ID format "${identifier}". Expected "gameName#tagLine".`,
+            );
+        }
+        return findPlayerByRiotId(match, gameName, tagLine);
+    }
+
+    return findPlayer(match, identifier);
+}

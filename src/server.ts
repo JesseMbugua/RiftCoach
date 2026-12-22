@@ -1,20 +1,35 @@
-import { createServer as createHttpServer, type Server, type ServerResponse } from "node:http";
+import {
+    createServer as createHttpServer,
+    type Server,
+    type ServerResponse,
+} from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
+import dotenv from "dotenv";
 import {
     analyzeLaneDifferential,
     analyzePlayerDeaths,
-    findPlayer,
-    findPlayerByRiotId,
+    computeKdaTimeline,
+    resolvePlayerIdentifier,
 } from "./services/analysis.service.js";
 import { listStoredMatches, loadMatch } from "./services/storage.service.js";
-import type { MatchDetails, Participant, StoredMatch } from "./types/riot.types.js";
+import type { StoredMatch } from "./types/riot.types.js";
 
 export interface DashboardServerDeps {
     listMatches: () => Promise<string[]>;
     loadMatchById: (matchId: string) => Promise<StoredMatch>;
     loadDashboardHtml: () => Promise<string>;
+}
+
+class HttpError extends Error {
+    constructor(
+        public readonly statusCode: number,
+        message: string,
+    ) {
+        super(message);
+        this.name = "HttpError";
+    }
 }
 
 const MATCH_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -39,79 +54,14 @@ function formatTeamName(teamId: number): string {
     return `Team ${teamId}`;
 }
 
-interface KdaPoint {
-    timestamp: number;
-    gameTime: string;
-    kills: number;
-    deaths: number;
-    assists: number;
-    level: number;
-}
-
-function computeKdaTimeline(
-    stored: StoredMatch,
-    participantId: number,
-    frames: Array<{ timestamp: number; gameTime: string }>,
-): KdaPoint[] {
-    const relevantEvents: Array<{
-        timestamp: number;
-        killerId?: number;
-        victimId?: number;
-        assistingParticipantIds?: number[];
-    }> = [];
-    const levelByTimestamp = new Map<number, number>();
-    const participantKey = String(participantId);
-
-    for (const frame of stored.timeline.info.frames) {
-        const participantFrame = frame.participantFrames[participantKey];
-        if (participantFrame) {
-            levelByTimestamp.set(frame.timestamp, participantFrame.level);
-        }
-
-        for (const event of frame.events) {
-            if (event.type !== "CHAMPION_KILL") continue;
-            if (
-                event.killerId === participantId ||
-                event.victimId === participantId ||
-                event.assistingParticipantIds?.includes(participantId)
-            ) {
-                relevantEvents.push(event);
-            }
-        }
-    }
-
-    relevantEvents.sort((a, b) => a.timestamp - b.timestamp);
-
-    let kills = 0;
-    let deaths = 0;
-    let assists = 0;
-    let eventIndex = 0;
-
-    return frames.map((frame) => {
-        while (
-            eventIndex < relevantEvents.length &&
-            relevantEvents[eventIndex]!.timestamp <= frame.timestamp
-        ) {
-            const event = relevantEvents[eventIndex]!;
-            if (event.killerId === participantId) kills++;
-            if (event.victimId === participantId) deaths++;
-            if (event.assistingParticipantIds?.includes(participantId)) assists++;
-            eventIndex++;
-        }
-
-        return {
-            timestamp: frame.timestamp,
-            gameTime: frame.gameTime,
-            kills,
-            deaths,
-            assists,
-            level: levelByTimestamp.get(frame.timestamp) ?? 1,
-        };
+function sendJson(
+    res: ServerResponse,
+    statusCode: number,
+    payload: unknown,
+): void {
+    res.writeHead(statusCode, {
+        "Content-Type": "application/json; charset=utf-8",
     });
-}
-
-function sendJson(res: ServerResponse, statusCode: number, payload: unknown): void {
-    res.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify(payload));
 }
 
@@ -120,16 +70,26 @@ function sendHtml(res: ServerResponse, statusCode: number, html: string): void {
     res.end(html);
 }
 
-function resolvePlayer(match: MatchDetails, identifier: string): Participant {
-    if (identifier.includes("#")) {
-        const [gameName, tagLine, ...extra] = identifier.split("#");
-        if (!gameName?.trim() || !tagLine?.trim() || extra.length > 0) {
-            throw new Error(`Invalid Riot ID format "${identifier}". Expected "gameName#tagLine".`);
-        }
-        return findPlayerByRiotId(match, gameName, tagLine);
-    }
+function isFileNotFoundError(error: unknown): boolean {
+    return (
+        error instanceof Error &&
+        "code" in error &&
+        (error as NodeJS.ErrnoException).code === "ENOENT"
+    );
+}
 
-    return findPlayer(match, identifier);
+async function loadMatchOrThrowNotFound(
+    deps: DashboardServerDeps,
+    matchId: string,
+): Promise<StoredMatch> {
+    try {
+        return await deps.loadMatchById(matchId);
+    } catch (error: unknown) {
+        if (isFileNotFoundError(error)) {
+            throw new HttpError(404, `Match not found: ${matchId}`);
+        }
+        throw error;
+    }
 }
 
 export function createDashboardServer(
@@ -161,15 +121,16 @@ export function createDashboardServer(
                 return;
             }
 
-            const playersMatch = pathname.match(/^\/api\/matches\/([^/]+)\/players$/);
+            const playersMatch = pathname.match(
+                /^\/api\/matches\/([^/]+)\/players$/,
+            );
             if (playersMatch?.[1]) {
                 const matchId = decodeURIComponent(playersMatch[1]);
                 if (!MATCH_ID_PATTERN.test(matchId)) {
-                    sendJson(res, 400, { error: "Invalid matchId" });
-                    return;
+                    throw new HttpError(400, "Invalid matchId");
                 }
 
-                const stored = await deps.loadMatchById(matchId);
+                const stored = await loadMatchOrThrowNotFound(deps, matchId);
                 const players = stored.match.info.participants.map((p) => ({
                     puuid: p.puuid,
                     riotId: `${p.riotIdGameName}#${p.riotIdTagline}`,
@@ -183,22 +144,42 @@ export function createDashboardServer(
                 return;
             }
 
-            const diffMatch = pathname.match(/^\/api\/matches\/([^/]+)\/lane-differential$/);
+            const diffMatch = pathname.match(
+                /^\/api\/matches\/([^/]+)\/lane-differential$/,
+            );
             if (diffMatch?.[1]) {
                 const matchId = decodeURIComponent(diffMatch[1]);
                 if (!MATCH_ID_PATTERN.test(matchId)) {
-                    sendJson(res, 400, { error: "Invalid matchId" });
-                    return;
+                    throw new HttpError(400, "Invalid matchId");
                 }
 
                 const playerParam = url.searchParams.get("player")?.trim();
                 if (!playerParam) {
-                    sendJson(res, 400, { error: "Missing required query parameter: player" });
-                    return;
+                    throw new HttpError(
+                        400,
+                        "Missing required query parameter: player",
+                    );
                 }
 
-                const stored = await deps.loadMatchById(matchId);
-                const targetPlayer = resolvePlayer(stored.match, playerParam);
+                const stored = await loadMatchOrThrowNotFound(deps, matchId);
+
+                let targetPlayer;
+                try {
+                    targetPlayer = resolvePlayerIdentifier(
+                        stored.match,
+                        playerParam,
+                    );
+                } catch (error: unknown) {
+                    const msg =
+                        error instanceof Error
+                            ? error.message
+                            : "Invalid player identifier";
+                    const status = msg.startsWith("Invalid Riot ID")
+                        ? 400
+                        : 404;
+                    throw new HttpError(status, msg);
+                }
+
                 const report = analyzeLaneDifferential(
                     stored.match,
                     stored.timeline,
@@ -210,7 +191,7 @@ export function createDashboardServer(
                     targetPlayer.puuid,
                 );
                 const kdaTimeline = computeKdaTimeline(
-                    stored,
+                    stored.timeline,
                     targetPlayer.participantId,
                     report.frames,
                 );
@@ -238,13 +219,12 @@ export function createDashboardServer(
 
             sendJson(res, 404, { error: "Not found" });
         } catch (error: unknown) {
-            const message = error instanceof Error ? error.message : "Internal server error";
-            const isNotFound =
-                error instanceof Error &&
-                "code" in error &&
-                (error as NodeJS.ErrnoException).code === "ENOENT";
+            if (error instanceof HttpError) {
+                sendJson(res, error.statusCode, { error: error.message });
+                return;
+            }
 
-            sendJson(res, isNotFound ? 404 : 400, { error: message });
+            sendJson(res, 500, { error: "Internal server error" });
         }
     });
 }
@@ -254,9 +234,11 @@ const isMainModule =
     import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isMainModule) {
-    const port = Number(process.env.PORT ?? 3000);
+    dotenv.config();
+    const port = Number(process.env.PORT || 3000);
+    const host = process.env.HOST?.trim() || "127.0.0.1";
     const server = createDashboardServer();
-    server.listen(port, () => {
-        console.log(`RiftCoach dashboard running at http://localhost:${port}`);
+    server.listen(port, host, () => {
+        console.log(`RiftCoach dashboard running at http://${host}:${port}`);
     });
 }
