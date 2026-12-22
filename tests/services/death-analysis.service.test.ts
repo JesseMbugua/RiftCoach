@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { analyzePlayerDeaths } from "../../src/services/analysis.service.js";
-import { loadMatch } from "../../src/services/storage.service.js";
 import type { TimelineEvent } from "../../src/types/riot.types.js";
 import { createMatch, createParticipant } from "../fixtures/match.fixture.js";
+import { createSampleRealMatch } from "../fixtures/sample-match.fixture.js";
 import {
     createKillEvent,
     createTimeline,
@@ -232,6 +232,17 @@ describe("analyzePlayerDeaths", () => {
         expect(analyzePlayerDeaths(match, timeline, "puuid-garen")).toEqual([]);
     });
 
+    it("throws when match and timeline have different matchIds", () => {
+        const { match } = createStandardMatch();
+        const mismatchedTimeline = createTimeline([], "DIFFERENT_MATCH_999");
+
+        expect(() =>
+            analyzePlayerDeaths(match, mismatchedTimeline, "puuid-garen"),
+        ).toThrow(
+            "Match ID mismatch: match (TEST_MATCH_1) does not match timeline (DIFFERENT_MATCH_999)",
+        );
+    });
+
     it("throws when the target player PUUID is not in the match", () => {
         const { match } = createStandardMatch();
         const timeline = createTimeline();
@@ -272,16 +283,14 @@ describe("analyzePlayerDeaths", () => {
         expect(timeline).toEqual(timelineSnapshot);
     });
 
-    it("matches real saved match death count and structure", async () => {
-        const stored = await loadMatch("EUW1_8053663801");
-        const targetPlayer = stored.match.info.participants[0];
+    it("matches a 10-player real-match fixture death count and structure", () => {
+        const { match, timeline, targetPuuid } = createSampleRealMatch();
+        const targetPlayer = match.info.participants.find(
+            (participant) => participant.puuid === targetPuuid,
+        );
         expect(targetPlayer).toBeDefined();
 
-        const deaths = analyzePlayerDeaths(
-            stored.match,
-            stored.timeline,
-            targetPlayer!.puuid,
-        );
+        const deaths = analyzePlayerDeaths(match, timeline, targetPuuid);
 
         expect(deaths).toHaveLength(targetPlayer!.deaths);
         for (let i = 0; i < deaths.length; i++) {

@@ -1,50 +1,41 @@
-import { config } from "./config.js";
-import {
-    getAccount,
-    getMatchIds,
-    getMatchStats,
-    getMatchTimeline,
-} from "./services/riot.service.js";
-import { exportMatch } from "./services/export.service.js";
 import { loadMatch } from "./services/storage.service.js";
-import { analyzePlayerDeaths } from "./services/analysis.service.js";
+import {
+    analyzePlayerDeaths,
+    findPlayer,
+    findPlayerByRiotId,
+} from "./services/analysis.service.js";
+import type { MatchDetails, Participant } from "./types/riot.types.js";
 
-// async function main() {
-//     for (const account of config.accounts) {
-//         const result = await getAccount(account.gameName, account.tagLine);
-
-//         const matchIds = await getMatchIds(result.puuid);
-
-//         const latestMatchId = matchIds[0];
-
-//         if (!latestMatchId) {
-//             continue;
-//         }
-
-//         const match = await getMatchStats(latestMatchId);
-
-//         const player = match.info.participants.find(
-//             (participant) => participant.puuid === result.puuid,
-//         );
-
-//         const timeline = await getMatchTimeline(latestMatchId);
-//         await exportMatch(match, timeline);
-
-//         console.log(`Exported match: ${latestMatchId}`);
-//         console.log(result.gameName);
-//         console.log("Total frames:", timeline.info.frames.length);
-//         console.log("Frame interval:", timeline.info.frameInterval);
-//     }
-// }
-
-async function main() {
-    const stored = await loadMatch("EUW1_8053663801");
-    const targetPlayer = stored.match.info.participants[0];
-
-    if (!targetPlayer) {
-        throw new Error("No participants found in match");
+function resolveTargetPlayer(
+    match: MatchDetails,
+    playerIdentifier: string,
+): Participant {
+    if (playerIdentifier.includes("#")) {
+        const [gameName, tagLine, ...extra] = playerIdentifier.split("#");
+        if (!gameName?.trim() || !tagLine?.trim() || extra.length > 0) {
+            throw new Error(
+                `Invalid Riot ID format "${playerIdentifier}". Expected "gameName#tagLine".`,
+            );
+        }
+        return findPlayerByRiotId(match, gameName, tagLine);
     }
 
+    return findPlayer(match, playerIdentifier);
+}
+
+async function main() {
+    const [, , matchId, playerIdentifier] = process.argv;
+
+    if (!matchId || !playerIdentifier) {
+        console.error(
+            "Usage: npm start -- <matchId> <puuid | gameName#tagLine>",
+        );
+        process.exitCode = 1;
+        return;
+    }
+
+    const stored = await loadMatch(matchId);
+    const targetPlayer = resolveTargetPlayer(stored.match, playerIdentifier);
     const deaths = analyzePlayerDeaths(
         stored.match,
         stored.timeline,
@@ -52,9 +43,12 @@ async function main() {
     );
 
     console.log(
-        `Death analysis for ${targetPlayer.riotIdGameName} (${targetPlayer.championName}) in ${stored.match.metadata.matchId}:`,
+        `Death analysis for ${targetPlayer.riotIdGameName}#${targetPlayer.riotIdTagline} (${targetPlayer.championName}) in ${stored.match.metadata.matchId}:`,
     );
     console.log(JSON.stringify(deaths, null, 2));
 }
 
-main().catch(console.error);
+main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+});

@@ -4,10 +4,12 @@
 
 ```mermaid
 flowchart LR
-    Data["data/EUW1_8053663801/\nmatch.json + timeline.json"] --> Storage["storage.service.ts\nloadMatch()"]
-    Storage --> Index["index.ts\n(caller)"]
-    Index --> Analysis["analysis.service.ts\n(single entry point / re-exports)"]
+    Data["data/<matchId>/\nmatch.json + timeline.json"] --> Storage["storage.service.ts\nloadMatch()"]
+    Storage --> Index["index.ts\n(CLI: matchId + puuid or gameName#tagLine)"]
+    Index --> Analysis["analysis.service.ts\n(pure entry point / re-exports)"]
+    Analysis --> PlayerSvc["player.service.ts\nfindPlayer(), findPlayerByRiotId(), findLaneOpponent()"]
     Analysis --> DeathSvc["death-analysis.service.ts\nanalyzePlayerDeaths()"]
+    DeathSvc --> PlayerSvc
     DeathSvc --> TimeUtil["time.utils.ts\nformatGameTime()"]
     DeathSvc --> AnalysisTypes["analysis.types.ts\nPlayerDeath"]
     DeathSvc --> RiotTypes["riot.types.ts\nMatchDetails, MatchTimeline, Position"]
@@ -17,7 +19,9 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    Start["Input: (match, timeline, puuid)"] --> FindPlayer{"Find participant\nmatching puuid"}
+    Start["Input: (match, timeline, puuid)"] --> CheckMatchId{"match.metadata.matchId ===\ntimeline.metadata.matchId?"}
+    CheckMatchId -- "No" --> ThrowMismatch["Throw Error:\nMatch ID mismatch"]
+    CheckMatchId -- "Yes" --> FindPlayer{"findPlayer(match, puuid)"}
     FindPlayer -- "Not found" --> ThrowErr["Throw Error:\nMissing player with puuid..."]
     FindPlayer -- "Found" --> BuildMap["Build Map once:\nparticipantId -> championName\n(O(1) lookups)"]
     BuildMap --> Loop["Loop all frames & events\nin timeline.info.frames"]
