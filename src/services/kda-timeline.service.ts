@@ -7,8 +7,11 @@ import type { MatchTimeline } from "../types/riot.types.js";
  * Precondition: `frames` must be ordered chronologically (ascending `timestamp`) because the
  * internal event pointer advances monotonically.
  *
- * Time complexity: O(F + E + K log K), where F is the number of timeline frames, E is total events,
- * and K is the number of kill/death/assist events involving the target participant.
+ * Time complexity: O(F + E + A + K log K), where:
+ * - F = timeline frames traversed
+ * - E = total timeline events scanned
+ * - A = total assisting participant entries inspected across CHAMPION_KILL events
+ * - K = number of kill/death/assist events involving the target participant
  */
 export function computeKdaTimeline(
     timeline: MatchTimeline,

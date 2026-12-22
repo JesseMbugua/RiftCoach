@@ -193,12 +193,25 @@ describe("createDashboardServer", () => {
         );
     });
 
-    it("returns 400 when player query parameter is missing", async () => {
+    it("returns 400 when player query parameter is missing or malformed Riot ID", async () => {
         const baseUrl = await startServer();
-        const res = await fetch(
+        const missingParam = await fetch(
             `${baseUrl}/api/matches/TEST_MATCH_1/lane-differential`,
         );
-        expect(res.status).toBe(400);
+        expect(missingParam.status).toBe(400);
+
+        const invalidRiotId = await fetch(
+            `${baseUrl}/api/matches/TEST_MATCH_1/lane-differential?player=${encodeURIComponent("Bad#Riot#Id")}`,
+        );
+        expect(invalidRiotId.status).toBe(400);
+    });
+
+    it("returns 404 when the requested player is not in the match", async () => {
+        const baseUrl = await startServer();
+        const missingPlayer = await fetch(
+            `${baseUrl}/api/matches/TEST_MATCH_1/lane-differential?player=nonexistent-puuid`,
+        );
+        expect(missingPlayer.status).toBe(404);
     });
 
     it("returns 404 for unknown routes or missing matches", async () => {

@@ -64,8 +64,37 @@
             }
             .meta {
                 color: var(--muted);
-                margin-bottom: 20px;
+                margin-bottom: 12px;
                 font-size: 0.95rem;
+            }
+            .legend {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 18px;
+                align-items: center;
+                margin-bottom: 18px;
+                font-size: 0.85rem;
+                color: var(--muted);
+            }
+            .legend-item {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+            }
+            .swatch {
+                display: inline-block;
+                width: 24px;
+                height: 0;
+                border-top: 2px solid var(--text);
+            }
+            .swatch-pos {
+                border-top-color: var(--pos);
+            }
+            .swatch-neg {
+                border-top-color: var(--neg);
+            }
+            .swatch-gap {
+                border-top: 2px dashed var(--muted);
             }
             .layout {
                 display: grid;
@@ -206,6 +235,18 @@
 
             <div id="errorBox" class="error"></div>
             <div id="matchMeta" class="meta">Loading saved matches...</div>
+            <div class="legend" aria-label="Chart legend">
+                <span class="legend-item">
+                    <span class="swatch swatch-pos"></span> Advantage (&ge; 0)
+                </span>
+                <span class="legend-item">
+                    <span class="swatch swatch-neg"></span> Deficit (&lt; 0)
+                </span>
+                <span class="legend-item">
+                    <span class="swatch swatch-gap"></span> Missing timeline
+                    interval
+                </span>
+            </div>
 
             <div class="layout">
                 <div class="charts-col">
@@ -421,6 +462,12 @@
                 frameIntervalMs = 60000,
             ) {
                 const gapThresholdMinutes = (frameIntervalMs / 60000) * 1.5;
+                const hasMissingInterval = frames.some(
+                    (f, i) =>
+                        i > 0 &&
+                        (f.timestamp - frames[i - 1].timestamp) / 60000 >
+                            gapThresholdMinutes,
+                );
                 const points = frames.map((f) => ({
                     x: f.timestamp / 60000,
                     y: f[metricKey].difference,
@@ -438,7 +485,7 @@
                             {
                                 label,
                                 data: points,
-                                tension: 0.25,
+                                tension: hasMissingInterval ? 0 : 0.25,
                                 borderWidth: 2,
                                 pointRadius: 3,
                                 pointHoverRadius: 6,
