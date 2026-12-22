@@ -174,6 +174,8 @@ interface ApplyEventResult {
  *
  * Note: Grouping same-timestamp ITEM_DESTROYED + ITEM_PURCHASED into one atomic upgrade
  * transaction is based on observed Riot timeline behavior (not a guaranteed Riot API contract).
+ * If an ITEM_UNDO has no matching prior transaction on `undoStack` (e.g. a truncated timeline),
+ * direct beforeId/afterId adjustments are applied defensively without fabricating component restores.
  */
 function applyItemEvent(
     state: InventoryReplayState,
@@ -430,9 +432,10 @@ function buildPlayerItemProgression(
  * Analyzes item progression and first-legendary / first-completed timing differentials
  * between a target player and their lane opponent.
  *
- * Time complexity: O(P + F + E + K log K + U * C), where P = participants, F = timeline frames,
- * E = total events scanned, K = combined item events for player and opponent, U = undo events,
- * and C = completed item milestones (O(K^2) worst-case if every event is an undo splicing completedItems).
+ * Time complexity: O(P + F + E + K log K + U * (K + C)), where P = participants, F = timeline frames,
+ * E = total events scanned, K = combined item events for player and opponent, U = undo events
+ * (scanning `undoStack` in O(K) and splicing `completedItems` in O(C)), and C = completed item milestones
+ * (O(P + F + E + K^2) worst-case when U = O(K)).
  */
 export function analyzeLaneItemProgression(
     match: MatchDetails,
