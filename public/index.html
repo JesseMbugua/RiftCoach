@@ -269,7 +269,8 @@
                     </button>
                     <p class="hint">
                         Click any point on a graph to inspect KDA, CS, and level
-                        at that game time.
+                        at that game time. Dashed line segments indicate missing
+                        timeline intervals.
                     </p>
                 </aside>
             </div>
@@ -399,7 +400,8 @@
                 pointCsLabelEl.textContent = `CS at ${point.gameTime}`;
                 pointCsEl.textContent = `${frame.cs.player} (${csPerMin(frame.timestamp, frame.cs.player)}/m)`;
                 pointLevelLabelEl.textContent = `Level at ${point.gameTime}`;
-                pointLevelEl.textContent = `Lvl ${point.level}`;
+                pointLevelEl.textContent =
+                    point.level !== null ? `Lvl ${point.level}` : "N/A";
                 resetPointBtn.style.display = "inline-block";
             }
 
@@ -416,7 +418,9 @@
                 frames,
                 metricKey,
                 suffix = "",
+                frameIntervalMs = 60000,
             ) {
+                const gapThresholdMinutes = (frameIntervalMs / 60000) * 1.5;
                 const points = frames.map((f) => ({
                     x: f.timestamp / 60000,
                     y: f[metricKey].difference,
@@ -444,7 +448,8 @@
                                             ? "#22c55e"
                                             : "#ef4444",
                                     borderDash: (c) =>
-                                        c.p1.parsed.x - c.p0.parsed.x > 1.5
+                                        c.p1.parsed.x - c.p0.parsed.x >
+                                        gapThresholdMinutes
                                             ? [6, 6]
                                             : undefined,
                                 },
@@ -558,6 +563,7 @@
                         .join(", ");
                     matchMeta.textContent = `${data.matchId} • ${roleName}: ${data.player} vs ${data.opponent} • Deaths: ${deathTimes || "None"}`;
 
+                    const frameInterval = data.frameInterval || 60000;
                     updatePlayerCard(data);
                     renderAdvantageChart(
                         "goldChart",
@@ -565,18 +571,23 @@
                         data.frames,
                         "gold",
                         "g",
+                        frameInterval,
                     );
                     renderAdvantageChart(
                         "xpChart",
                         "XP Advantage",
                         data.frames,
                         "xp",
+                        "",
+                        frameInterval,
                     );
                     renderAdvantageChart(
                         "csChart",
                         "CS Advantage",
                         data.frames,
                         "cs",
+                        "",
+                        frameInterval,
                     );
                 } catch (err) {
                     if (err && err.name === "AbortError") return;
@@ -597,6 +608,10 @@
                 playersAbortController = controller;
                 const requestId = ++playersRequestId;
 
+                playerSelect.disabled = true;
+                currentReport = null;
+                resetSelectedPoint();
+                matchMeta.textContent = `Loading players for ${matchId}...`;
                 clearError();
                 try {
                     const res = await fetch(
@@ -654,12 +669,17 @@
                     }
 
                     if (firstPuuid && requestId === playersRequestId) {
+                        playerSelect.disabled = false;
                         await loadReport(matchId, firstPuuid);
                     }
                 } catch (err) {
                     if (err && err.name === "AbortError") return;
                     if (requestId === playersRequestId) {
                         showError(err?.message || "Failed to load players");
+                    }
+                } finally {
+                    if (requestId === playersRequestId) {
+                        playerSelect.disabled = false;
                     }
                 }
             }

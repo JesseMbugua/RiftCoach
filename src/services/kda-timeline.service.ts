@@ -3,6 +3,10 @@ import type { MatchTimeline } from "../types/riot.types.js";
 
 /**
  * Computes cumulative kills, deaths, assists, and level for a participant at each target frame timestamp.
+ *
+ * Precondition: `frames` must be ordered chronologically (ascending `timestamp`) because the
+ * internal event pointer advances monotonically.
+ *
  * Time complexity: O(F + E + K log K), where F is the number of timeline frames, E is total events,
  * and K is the number of kill/death/assist events involving the target participant.
  */
@@ -63,7 +67,7 @@ export function computeKdaTimeline(
             kills,
             deaths,
             assists,
-            level: levelByTimestamp.get(frame.timestamp) ?? 1,
+            level: levelByTimestamp.get(frame.timestamp) ?? null,
         };
     });
 }

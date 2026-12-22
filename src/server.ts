@@ -8,6 +8,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 import dotenv from "dotenv";
 import {
+    InvalidPlayerIdentifierError,
+    PlayerNotFoundError,
     analyzeLaneDifferential,
     analyzePlayerDeaths,
     computeKdaTimeline,
@@ -170,14 +172,13 @@ export function createDashboardServer(
                         playerParam,
                     );
                 } catch (error: unknown) {
-                    const msg =
-                        error instanceof Error
-                            ? error.message
-                            : "Invalid player identifier";
-                    const status = msg.startsWith("Invalid Riot ID")
-                        ? 400
-                        : 404;
-                    throw new HttpError(status, msg);
+                    if (error instanceof InvalidPlayerIdentifierError) {
+                        throw new HttpError(400, error.message);
+                    }
+                    if (error instanceof PlayerNotFoundError) {
+                        throw new HttpError(404, error.message);
+                    }
+                    throw error;
                 }
 
                 const report = analyzeLaneDifferential(
@@ -198,6 +199,7 @@ export function createDashboardServer(
 
                 sendJson(res, 200, {
                     ...report,
+                    frameInterval: stored.timeline.info.frameInterval,
                     gameVersion: stored.match.info.gameVersion,
                     playerProfile: {
                         riotId: `${targetPlayer.riotIdGameName}#${targetPlayer.riotIdTagline}`,
@@ -224,6 +226,7 @@ export function createDashboardServer(
                 return;
             }
 
+            console.error("Unexpected dashboard server error:", error);
             sendJson(res, 500, { error: "Internal server error" });
         }
     });
