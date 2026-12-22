@@ -1,9 +1,5 @@
 import type { MatchDetails, Participant } from "../types/riot.types.js";
 
-/**
- * Finds a participant in a match by PUUID.
- * Time complexity: O(P), where P is the number of participants in the match (10 in standard games).
- */
 export function findPlayer(match: MatchDetails, puuid: string): Participant {
     const player = match.info.participants.find(
         (participant) => participant.puuid === puuid,
@@ -16,10 +12,6 @@ export function findPlayer(match: MatchDetails, puuid: string): Participant {
     return player;
 }
 
-/**
- * Finds a participant in a match by Riot ID (gameName#tagLine), case-insensitively.
- * Time complexity: O(P), where P is the number of participants in the match.
- */
 export function findPlayerByRiotId(
     match: MatchDetails,
     gameName: string,
@@ -43,10 +35,6 @@ export function findPlayerByRiotId(
     return player;
 }
 
-/**
- * Finds the opposing participant playing the same team position as the given player.
- * Time complexity: O(P), where P is the number of participants in the match.
- */
 export function findLaneOpponent(
     match: MatchDetails,
     player: Participant,

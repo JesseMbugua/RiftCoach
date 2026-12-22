@@ -7,10 +7,6 @@ import type {
 import { formatGameTime } from "../utils/time.utils.js";
 import { findPlayer } from "./player.service.js";
 
-/**
- * Checks whether a timeline event represents a death of the target participant.
- * Time complexity: O(1).
- */
 function isTargetPlayerDeath(
     event: TimelineEvent,
     targetParticipantId: number,
@@ -22,8 +18,12 @@ function isTargetPlayerDeath(
 
 /**
  * Extracts a chronologically ordered report of every death experienced by the target player.
- * Time complexity: O(P + E + D log D), where P is the participant count, E is the total number
- * of timeline events across all frames, and D is the number of deaths for the target player.
+ * Time complexity: O(P + F + E + A + D log D), where:
+ * - P = participants in the match
+ * - F = timeline frames traversed
+ * - E = total timeline events scanned
+ * - A = total assisting participant entries across the target player's deaths
+ * - D = number of target player deaths sorted chronologically
  */
 export function analyzePlayerDeaths(
     match: MatchDetails,

@@ -5,10 +5,6 @@ import {
     type RiotAccount,
 } from "../types/riot.types.js";
 
-/**
- * Performs an authenticated GET request against the Riot API.
- * Time complexity: O(1) client-side work (excluding network I/O and JSON parsing of response size R, O(R)).
- */
 async function riotFetch<T>(apiUrl: string): Promise<T> {
     const { apiKey } = getConfig();
     const response = await fetch(apiUrl, {
@@ -25,10 +21,6 @@ async function riotFetch<T>(apiUrl: string): Promise<T> {
     return data;
 }
 
-/**
- * Fetches Riot account metadata by Riot ID.
- * Time complexity: O(1) client-side work (excluding network I/O).
- */
 export async function getAccount(
     gameName: string,
     tagLine: string,
@@ -42,10 +34,6 @@ export async function getAccount(
     return riotFetch<RiotAccount>(apiUrl);
 }
 
-/**
- * Fetches recent ranked solo/duo match IDs for a PUUID.
- * Time complexity: O(1) client-side work (excluding network I/O).
- */
 export async function getMatchIds(
     puuid: string,
     count: number = 10,
@@ -61,10 +49,6 @@ export async function getMatchIds(
     return riotFetch<string[]>(apiUrl);
 }
 
-/**
- * Fetches full match details by match ID.
- * Time complexity: O(1) client-side work (excluding network I/O).
- */
 export async function getMatchStats(matchId: string): Promise<MatchDetails> {
     const { region } = getConfig();
     const encodedMatchId = encodeURIComponent(matchId);
@@ -72,10 +56,6 @@ export async function getMatchStats(matchId: string): Promise<MatchDetails> {
     return riotFetch<MatchDetails>(apiUrl);
 }
 
-/**
- * Fetches full match timeline by match ID.
- * Time complexity: O(1) client-side work (excluding network I/O).
- */
 export async function getMatchTimeline(
     matchId: string,
 ): Promise<MatchTimeline> {

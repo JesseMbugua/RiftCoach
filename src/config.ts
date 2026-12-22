@@ -13,10 +13,6 @@ export interface RiotConfig {
 
 let cachedConfig: RiotConfig | null = null;
 
-/**
- * Lazily loads and validates Riot API configuration from environment variables.
- * Time complexity: O(A) on first call where A is the number of entries in RIOT_ACCOUNTS; O(1) on subsequent cached calls.
- */
 export function getConfig(): RiotConfig {
     if (cachedConfig) {
         return cachedConfig;
