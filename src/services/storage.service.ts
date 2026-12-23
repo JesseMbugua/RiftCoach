@@ -1,18 +1,10 @@
-import { readdir, readFile } from "node:fs/promises";
+import { access, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type {
     MatchDetails,
     MatchTimeline,
     StoredMatch,
 } from "../types/riot.types.js";
-
-// import { readFile } from "node:fs/promises";
-// const content = await readFile("example.json", "utf8");
-
-// const content = '{"champion":"Garen","kills":7}';
-// const player = JSON.parse(content);
-
-// console.log(player.champion); // Garen
 
 export async function loadMatch(matchId: string): Promise<StoredMatch> {
     const matchStorage = join("data", matchId);
@@ -34,12 +26,40 @@ export async function loadMatch(matchId: string): Promise<StoredMatch> {
     };
 }
 
-export async function listStoredMatches(): Promise<string[]> {
+async function isValidMatchDirectory(
+    baseDir: string,
+    matchId: string,
+): Promise<boolean> {
     try {
-        const entries = await readdir("data", { withFileTypes: true });
-        return entries
+        await Promise.all([
+            access(join(baseDir, matchId, "match.json")),
+            access(join(baseDir, matchId, "timeline.json")),
+        ]);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+export async function listStoredMatches(
+    baseDir: string = "data",
+): Promise<string[]> {
+    try {
+        const entries = await readdir(baseDir, { withFileTypes: true });
+        const candidateDirs = entries
             .filter((entry) => entry.isDirectory())
-            .map((entry) => entry.name)
+            .map((entry) => entry.name);
+
+        const validity = await Promise.all(
+            candidateDirs.map(async (dir) => ({
+                dir,
+                valid: await isValidMatchDirectory(baseDir, dir),
+            })),
+        );
+
+        return validity
+            .filter((entry) => entry.valid)
+            .map((entry) => entry.dir)
             .sort();
     } catch {
         return [];

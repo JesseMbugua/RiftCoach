@@ -375,7 +375,16 @@
                 <div class="charts-col">
                     <section class="card" id="itemProgressionCard">
                         <div class="progression-header">
-                            <h2 id="itemProgressionTitle">Item Progression</h2>
+                            <div>
+                                <h2 id="itemProgressionTitle">
+                                    Item Progression
+                                </h2>
+                                <p class="hint" style="margin-top: 4px">
+                                    Completed items include Legendary items and
+                                    Tier-2 boots; timing compares first
+                                    Legendary item.
+                                </p>
+                            </div>
                             <span id="firstItemTimingPill" class="timing-pill"
                                 >—</span
                             >
@@ -663,17 +672,20 @@
                 playerItemsLabelEl.textContent = `${prog.player.championName} (Player)`;
                 opponentItemsLabelEl.textContent = `${prog.opponent.championName} (Lane opponent)`;
 
-                if (prog.firstCompletedItemDiffMs === null) {
+                if (prog.firstLegendaryItemDiffMs === null) {
                     firstItemTimingPillEl.textContent =
                         prog.metadataPatch === null
                             ? "Item metadata unavailable"
-                            : "First item comparison N/A";
+                            : "First legendary N/A";
                     firstItemTimingPillEl.className = "timing-pill";
-                } else if (prog.firstCompletedItemDiffMs >= 0) {
-                    firstItemTimingPillEl.textContent = `First item +${formatDiffDuration(prog.firstCompletedItemDiffMs)} earlier`;
+                } else if (prog.firstLegendaryItemDiffMs === 0) {
+                    firstItemTimingPillEl.textContent = "Same timing";
+                    firstItemTimingPillEl.className = "timing-pill";
+                } else if (prog.firstLegendaryItemDiffMs > 0) {
+                    firstItemTimingPillEl.textContent = `First legendary +${formatDiffDuration(prog.firstLegendaryItemDiffMs)} earlier`;
                     firstItemTimingPillEl.className = "timing-pill ahead";
                 } else {
-                    firstItemTimingPillEl.textContent = `First item ${formatDiffDuration(prog.firstCompletedItemDiffMs)} later`;
+                    firstItemTimingPillEl.textContent = `First legendary ${formatDiffDuration(prog.firstLegendaryItemDiffMs)} later`;
                     firstItemTimingPillEl.className = "timing-pill behind";
                 }
 

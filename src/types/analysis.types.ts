@@ -60,6 +60,14 @@ export type ItemEventType =
     | "ITEM_DESTROYED"
     | "ITEM_UNDO";
 
+export type ItemCategory =
+    | "legendary"
+    | "boots"
+    | "component"
+    | "consumable"
+    | "trinket"
+    | "unknown";
+
 export interface AnalyzedItemEvent {
     timestamp: number;
     gameTime: string;
@@ -68,6 +76,7 @@ export interface AnalyzedItemEvent {
     itemName: string | null;
     image: string | null;
     eventType: ItemEventType;
+    category: ItemCategory;
     isCompletedItem: boolean;
     beforeId?: number;
     afterId?: number;
@@ -80,6 +89,7 @@ export interface CompletedItemMilestone {
     itemName: string | null;
     image: string | null;
     goldTotal: number | null;
+    category: "legendary" | "boots";
 }
 
 export interface InventoryItemEntry {
@@ -87,6 +97,7 @@ export interface InventoryItemEntry {
     count: number;
     itemName: string | null;
     image: string | null;
+    category: ItemCategory;
     isCompletedItem: boolean;
 }
 
@@ -102,6 +113,7 @@ export interface PlayerItemProgression {
     events: AnalyzedItemEvent[];
     completedItems: CompletedItemMilestone[];
     firstCompletedItem: CompletedItemMilestone | null;
+    firstLegendaryItem: CompletedItemMilestone | null;
 }
 
 export interface LaneItemAnalysisReport {
@@ -111,5 +123,6 @@ export interface LaneItemAnalysisReport {
     teamPosition: string;
     player: PlayerItemProgression;
     opponent: PlayerItemProgression;
+    firstLegendaryItemDiffMs: number | null;
     firstCompletedItemDiffMs: number | null;
 }
